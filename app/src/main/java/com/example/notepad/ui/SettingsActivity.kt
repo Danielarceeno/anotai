@@ -15,6 +15,7 @@ import com.example.notepad.R
 import com.example.notepad.data.AppDatabase
 import com.example.notepad.data.BackupHelper
 import com.example.notepad.data.NoteRepository
+import com.example.notepad.data.drive.DriveAuth
 import com.example.notepad.data.drive.DriveBackupHelper
 import com.example.notepad.databinding.ActivitySettingsBinding
 import com.example.notepad.databinding.DialogConfirmPinBinding
@@ -258,10 +259,13 @@ class SettingsActivity : LockGuardedActivity() {
 
     private fun updateDriveRow() {
         val account = DriveBackupHelper.lastSignedInAccount(this)
-        binding.driveBackupSubtitle.text = if (account != null) {
-            getString(R.string.drive_signed_in_as, account.email)
-        } else {
-            getString(R.string.settings_drive_not_signed_in)
+        binding.driveBackupSubtitle.text = when {
+            account == null -> getString(R.string.settings_drive_not_signed_in)
+            DriveAuth.needsAuthorization(this) -> getString(R.string.drive_needs_authorization)
+            else -> getString(
+                R.string.drive_signed_in_as,
+                account.email ?: account.displayName ?: getString(R.string.drive_sync_google_label)
+            )
         }
     }
 

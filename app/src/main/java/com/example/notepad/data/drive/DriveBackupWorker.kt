@@ -32,11 +32,13 @@ class DriveBackupWorker(context: Context, params: WorkerParameters) : CoroutineW
                 DriveBackupHelper.syncNow(applicationContext, repository, account)
             }
             Result.success()
+        } catch (e: DriveAuthorizationRequiredException) {
+            // Only the user can fix this, so no retries; Settings and the sync screen ask them to
+            // (see DriveAuth.needsAuthorization). The periodic run still comes back at its next turn.
+            Result.failure()
         } catch (e: Exception) {
             // Transient (network, token refresh, Drive outage) -- WorkManager will retry with
-            // backoff. A permanent failure (revoked scope, deleted account) just keeps failing
-            // quietly in the background until the user opens Settings and re-authenticates,
-            // which is the same thing they'd have to do to fix it either way.
+            // backoff.
             Result.retry()
         }
     }

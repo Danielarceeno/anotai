@@ -125,8 +125,10 @@ app/src/main/java/com/example/notepad/
 │   ├── BackupHelper.kt                           JSON (de)serialization shared by local
 │   │                                              export/import and Drive backup
 │   └── drive/
-│       ├── DriveBackupHelper.kt                  Google sign-in, Drive upload/download,
-│       │                                          per-note merge, periodic scheduling
+│       ├── DriveAuth.kt                          Google Drive authorization (AuthorizationClient),
+│       │                                          remembered account, access tokens
+│       ├── DriveBackupHelper.kt                  Drive upload/download, per-note merge,
+│       │                                          periodic scheduling
 │       └── DriveBackupWorker.kt                  WorkManager job for the periodic/immediate sync
 ├── notification/
 │   ├── ReminderScheduler.kt, ReminderNotifier.kt, ReminderPrefs.kt   the daily check

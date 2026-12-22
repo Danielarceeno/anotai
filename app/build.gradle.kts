@@ -137,10 +137,11 @@ dependencies {
     // NoteRepository.observeAllPaged / PagedNoteAdapter).
     implementation("androidx.paging:paging-runtime-ktx:3.3.2")
 
-    // Google sign-in + Drive backup. Needs an OAuth client (Android type: package name + debug/
+    // Google Drive authorization + backup. Not 22+ yet: it drops the old sign-in API that DriveAuth
+    // still reads once, to keep people who signed in with app version 1.0 signed in. Needs an OAuth client (Android type: package name + debug/
     // release SHA-1) created by hand in Google Cloud Console -- see SettingsActivity's Drive
     // backup row / the project's setup notes for what to configure there before this works.
-    implementation("com.google.android.gms:play-services-auth:21.2.0")
+    implementation("com.google.android.gms:play-services-auth:21.6.0")
     implementation("com.google.api-client:google-api-client-android:2.7.0") {
         exclude(group = "org.apache.httpcomponents")
     }

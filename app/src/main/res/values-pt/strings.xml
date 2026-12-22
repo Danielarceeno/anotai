@@ -184,6 +184,8 @@
     <string name="drive_sync_note_count_label">Notas sincronizadas</string>
     <string name="drive_sync_now">Sincronizar</string>
     <string name="drive_sync_never">Nunca</string>
+    <string name="drive_needs_authorization">O Google pediu para você entrar novamente. Até lá, suas notas não são sincronizadas.</string>
+    <string name="drive_sign_in_again">Entrar novamente</string>
     <string name="settings_security_title">Segurança</string>
     <string name="settings_pin_lock_title">Bloquear app com PIN</string>
     <string name="settings_auto_lock_title">Bloqueio automático após</string>
