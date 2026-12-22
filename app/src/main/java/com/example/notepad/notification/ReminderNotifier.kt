@@ -15,11 +15,11 @@ import com.example.notepad.data.AppDatabase
 import com.example.notepad.data.DayMath
 import com.example.notepad.data.Note
 import com.example.notepad.data.NoteRepository
-import com.example.notepad.data.RecurrenceUtils
 import com.example.notepad.ui.CalendarActivity
+import com.example.notepad.ui.takeWhole
 import java.util.Calendar
 
-enum class ReminderCheckResult { NOTHING_DUE, NOTIFIED, PERMISSION_DENIED }
+enum class ReminderCheckResult { NOTHING_DUE, NOTIFIED, SNOOZED, PERMISSION_DENIED }
 
 /**
  * Shared by [DailyReminderReceiver] (the scheduled 9am check) and
@@ -30,7 +30,8 @@ enum class ReminderCheckResult { NOTHING_DUE, NOTIFIED, PERMISSION_DENIED }
  */
 object ReminderNotifier {
 
-    suspend fun checkAndNotify(context: Context): ReminderCheckResult {
+    /** [silent] updates the notification without the sound, for when the user is acting on it. */
+    suspend fun checkAndNotify(context: Context, silent: Boolean = false): ReminderCheckResult {
         if (!ReminderPrefs.isEnabled(context)) {
             NotificationManagerCompat.from(context).cancel(NOTIFICATION_ID)
             return ReminderCheckResult.NOTHING_DUE
@@ -40,12 +41,8 @@ object ReminderNotifier {
         val repository = NoteRepository(db.noteDao(), context.applicationContext, db.noteTombstoneDao())
         val todayStart = DayMath.startOfToday()
 
-        val nowMinutes = Calendar.getInstance().let { it.get(Calendar.HOUR_OF_DAY) * 60 + it.get(Calendar.MINUTE) }
-        val notesToday = repository.getAllReminders()
-            .filter {
-                RecurrenceUtils.occursOn(it, todayStart) && !RecurrenceUtils.isCompletedOn(it, todayStart) &&
-                    isWithinReminderWindow(it, nowMinutes)
-            }
+        val nowMinutes = minutesOfDay()
+        val notesToday = repository.getAllReminders().filter { ReminderRules.isDue(it, todayStart, nowMinutes) }
         if (notesToday.isEmpty()) {
             // Nothing left to do today: drop the ongoing notification instead of leaving it
             // stuck forever, e.g. right after the last note of the day gets marked done.
@@ -53,17 +50,14 @@ object ReminderNotifier {
             return ReminderCheckResult.NOTHING_DUE
         }
 
-        return showNotification(context, notesToday)
+        if (ReminderRules.isSnoozed(ReminderPrefs.getSnoozedUntil(context), System.currentTimeMillis())) {
+            return ReminderCheckResult.SNOOZED
+        }
+
+        return showNotification(context, notesToday, todayStart, silent)
     }
 
-    /** Only a note with an explicit end time (a range, e.g. 9am-5pm) is restricted to showing
-     *  while the current time of day falls inside it. "All day" (-1) and a plain single-instant
-     *  reminder (a start time but no end) keep the existing behavior of showing all day once
-     *  due, unaffected by what time it currently is. */
-    private fun isWithinReminderWindow(note: Note, nowMinutes: Int): Boolean {
-        if (note.reminderEndTimeMinutes < 0) return true
-        return nowMinutes in note.reminderTimeMinutes..note.reminderEndTimeMinutes
-    }
+    fun minutesOfDay(): Int = Calendar.getInstance().let { it.get(Calendar.HOUR_OF_DAY) * 60 + it.get(Calendar.MINUTE) }
 
     fun isNotificationPermissionGranted(context: Context): Boolean =
         Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
@@ -76,7 +70,9 @@ object ReminderNotifier {
      * to the full text of what's due.
      */
     @Suppress("MissingPermission") // guarded above: isNotificationPermissionGranted() returns early when POST_NOTIFICATIONS isn't granted
-    private fun showNotification(context: Context, notes: List<Note>): ReminderCheckResult {
+    private fun showNotification(
+        context: Context, notes: List<Note>, dayStart: Long, silent: Boolean
+    ): ReminderCheckResult {
         if (!isNotificationPermissionGranted(context)) return ReminderCheckResult.PERMISSION_DENIED
         ensureChannel(context)
 
@@ -109,6 +105,16 @@ object ReminderNotifier {
             bodyPlainText(first).ifBlank { first.title }
         } else {
             notes.joinToString("\n") { label(it) }
+        }
+
+        // Always one note, the first listed, and named on the button when there are others: "Done"
+        // next to a list would otherwise read as completing all of them.
+        val doneLabel = if (notes.size == 1) {
+            context.getString(R.string.notification_done)
+        } else {
+            val name = label(first).replace(Regex("\\s+"), " ").trim()
+            val shortName = name.takeWhole(DONE_LABEL_LENGTH)
+            context.getString(R.string.notification_done_first, if (shortName == name) name else "$shortName…")
         }
 
         // A redacted stand-in shown on a secure lockscreen instead of the real title/body, so a
@@ -148,6 +154,15 @@ object ReminderNotifier {
             // is or its content, independent of the device's own lockscreen notification setting.
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .setPublicVersion(publicVersion)
+            .setSilent(silent)
+            .addAction(
+                NotificationCompat.Action.Builder(
+                    0, doneLabel, MarkDoneReceiver.pendingIntent(context, first.id, dayStart)
+                )
+                    // Changes a note, so on a locked phone Android 12+ asks to unlock it first.
+                    .setAuthenticationRequired(true)
+                    .build()
+            )
             .addAction(
                 0,
                 context.getString(R.string.snooze_action),
@@ -177,4 +192,5 @@ object ReminderNotifier {
     // effect for existing installs.
     private const val CHANNEL_ID = "daily_reminders_v3"
     const val NOTIFICATION_ID = 2001
+    private const val DONE_LABEL_LENGTH = 24
 }

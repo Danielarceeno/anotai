@@ -152,6 +152,8 @@ class SettingsActivity : LockGuardedActivity() {
         // Reflects a sign-in/out that happened in DriveSyncActivity without needing to recreate
         // this screen.
         updateDriveRow()
+        // Same for a fingerprint registered in the phone's own settings meanwhile.
+        updatePinDependentRows()
     }
 
     private fun updatePinDependentRows() {

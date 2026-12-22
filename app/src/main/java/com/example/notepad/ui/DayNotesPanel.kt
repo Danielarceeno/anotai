@@ -46,6 +46,9 @@ class DayNotesPanel(private val context: Context, private val actions: Actions) 
 
     val isShowing: Boolean get() = dialog.isShowing
 
+    private var shownDay = 0L
+    private var doneIds = mutableSetOf<Long>()
+
     init {
         dialog.setContentView(binding.root)
         dialog.window?.applySecureFlag(context)
@@ -68,7 +71,8 @@ class DayNotesPanel(private val context: Context, private val actions: Actions) 
         binding.addTextButton.setOnClickListener { closeAnd { actions.onAdd(dayMillis, Note.TYPE_TEXT) } }
         binding.addChecklistButton.setOnClickListener { closeAnd { actions.onAdd(dayMillis, Note.TYPE_CHECKLIST) } }
 
-        val doneIds = notes.filter { RecurrenceUtils.isCompletedOn(it, dayMillis) }.map { it.id }.toMutableSet()
+        shownDay = dayMillis
+        doneIds = doneIdsOf(notes)
         fun updateSummary() {
             binding.daySummary.text = if (notes.isEmpty()) {
                 context.getString(R.string.day_empty)
@@ -87,6 +91,13 @@ class DayNotesPanel(private val context: Context, private val actions: Actions) 
             }
         }
     }
+
+    /** Whether [notes], as stored now, disagree with the "done" toggles on screen: one was marked
+     *  done from the notification while this panel was open. */
+    fun isOutOfDate(notes: List<Note>): Boolean = doneIdsOf(notes) != doneIds
+
+    private fun doneIdsOf(notes: List<Note>): MutableSet<Long> =
+        notes.filter { RecurrenceUtils.isCompletedOn(it, shownDay) }.map { it.id }.toMutableSet()
 
     private fun addNote(note: Note, dayMillis: Long, isDone: Boolean, onDoneChanged: (Boolean) -> Unit) {
         val row = ItemDayNoteBinding.inflate(LayoutInflater.from(context), binding.notesContainer, false)

@@ -156,7 +156,9 @@ class NoteEditorActivity : LockGuardedActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        if (redirectToLockScreenIfLocked()) return
+        // Only the first time: once this screen has been left, the shared text is already a note.
+        val shared = if (savedInstanceState == null) SharedNote.from(intent) else null
+        if (redirectToLockScreenIfLocked(shared)) return
         binding = ActivityNoteEditorBinding.inflate(layoutInflater)
         setContentView(binding.root)
 
@@ -235,6 +237,10 @@ class NoteEditorActivity : LockGuardedActivity() {
             }
         } else {
             setUpAsNewNote()
+            if (shared != null) {
+                binding.titleInput.setText(shared.title)
+                binding.bodyInput.setText(shared.body)
+            }
         }
     }
 
@@ -925,7 +931,7 @@ class NoteEditorActivity : LockGuardedActivity() {
                     // so the next Drive merge -- newer modifiedDate wins -- discarded that edit.
                     val stamped = NoteEdits.stamped(existingRow, edited, System.currentTimeMillis())
                     saved = stamped ?: existingRow
-                    if (stamped != null) repo.update(stamped)
+                    if (stamped != null) repo.updateKeepingCompletion(stamped)
                     // Harmless no-op if this Activity instance is already destroyed; only
                     // matters if it's merely paused and comes back -- same as the insert branch
                     // below. Keeps `note` equal to what's actually in the database, so the next

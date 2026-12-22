@@ -48,6 +48,12 @@
     <string name="sort_due_date">Due date</string>
     <string name="settings_biometric_title">Unlock with fingerprint</string>
     <string name="snooze_action">Snooze 1h</string>
+    <string name="notification_done">Done</string>
+    <string name="notification_done_first">Done: %1$s</string>
+    <string name="unlock_use_biometric">Use fingerprint</string>
+    <string name="unlock_use_pin">Use PIN</string>
+    <string name="share_nothing_to_save">There\'s no text to save</string>
+    <string name="share_text_shortened">The text was too long, so only the beginning was kept</string>
     <string name="add_photo">Add photo</string>
     <string name="change_photo">Change photo</string>
     <string name="action_share">Share</string>

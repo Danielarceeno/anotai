@@ -66,6 +66,12 @@ class NoteRepository(
         NoteEdits.stamped(current, change(current), System.currentTimeMillis())?.let { update(it) }
     }
 
+    /** [update] for the editor, which has no "done" control and may have loaded the note before it
+     *  was marked done from the notification: saving must not undo that. */
+    suspend fun updateKeepingCompletion(note: Note) {
+        update(NoteEdits.withCompletionOf(note, dao.getById(note.id)))
+    }
+
     /** Imports a manual backup without duplicating notes already here -- see
      *  [BackupImport.plan]. Returns the notes actually added, updated or brought back. */
     suspend fun importNotes(notes: List<Note>): List<Note> {
