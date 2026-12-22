@@ -98,7 +98,7 @@ abstract class LockGuardedActivity : AppCompatActivity() {
 
 /** Keeps this window out of screenshots, screen recordings and the recent-apps preview while the app
  *  PIN lock is on (or [alwaysSecure]), and allows them again otherwise. An extension, rather than
- *  part of [LockGuardedActivity], for [CalendarActivity] (not a subclass) and [DayNotesDialog]: a
+ *  part of [LockGuardedActivity], for [CalendarActivity] (not a subclass) and [DayNotesPanel]: a
  *  dialog has its own window, which doesn't inherit the flag from the Activity's. */
 internal fun Window.applySecureFlag(context: Context, alwaysSecure: Boolean = false) {
     val secure = alwaysSecure || SecurityPrefs.isPinEnabled(context)

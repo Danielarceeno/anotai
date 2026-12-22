@@ -29,18 +29,16 @@ class NoteRepository(
      * once. [sortMode] matches [com.example.notepad.ui.NotesSortPrefs]'s `SORT_*` constants
      * (duplicated here as plain ints rather than a compile-time dependency, since those live in
      * the `ui` package and this is `data`); pinned notes always sort first, same as
-     * [com.example.notepad.ui.NotesSortPrefs.apply] does for the non-paged lists. [folderId] of
-     * 0 means "every folder", matching the rest of the app's convention for "no folder".
+     * [com.example.notepad.ui.NotesSortPrefs.apply] does for the non-paged lists.
      */
-    fun observeAllPaged(folderId: Long, sortMode: Int): Flow<PagingData<Note>> {
+    fun observeAllPaged(filter: NoteFilter, sortMode: Int): Flow<PagingData<Note>> {
         val orderBy = when (sortMode) {
             1 -> "pinned DESC, colorIndex ASC" // SORT_COLOR
             2 -> "pinned DESC, title COLLATE NOCASE ASC" // SORT_TITLE
             3 -> "pinned DESC, CASE WHEN dueDate = 0 THEN 1 ELSE 0 END ASC, dueDate ASC" // SORT_DUE_DATE
             else -> "pinned DESC, modifiedDate DESC" // SORT_RECENT
         }
-        val folderClause = if (folderId != 0L) "AND folderId = $folderId" else ""
-        val sql = "SELECT * FROM notes WHERE activeState = ${Note.ACTIVE} $folderClause ORDER BY $orderBy"
+        val sql = "SELECT * FROM notes WHERE ${filter.whereClause()} ORDER BY $orderBy"
         return Pager(PagingConfig(pageSize = 30, enablePlaceholders = false)) {
             dao.observeAllPagedRaw(SimpleSQLiteQuery(sql))
         }.flow
@@ -167,8 +165,8 @@ class NoteRepository(
 
     /** Every active note's id in the given scope ([folderId] of 0 meaning "every folder"), for
      *  "select all" -- independent of how much of a paged list has actually loaded on screen. */
-    suspend fun getAllIds(folderId: Long): List<Long> =
-        if (folderId != 0L) dao.getActiveIdsInFolder(folderId) else dao.getAllActiveIds()
+    suspend fun getAllIds(filter: NoteFilter): List<Long> =
+        dao.getIdsRaw(SimpleSQLiteQuery("SELECT id FROM notes WHERE ${filter.whereClause()}"))
 
     suspend fun getAllForExport(): List<Note> = dao.getAllForExport()
 

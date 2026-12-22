@@ -4,14 +4,14 @@ import android.content.res.ColorStateList
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.view.View
 import android.widget.ImageView
 import android.widget.LinearLayout
 import androidx.activity.addCallback
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.core.content.ContextCompat
-import androidx.core.graphics.drawable.DrawableCompat
+import androidx.core.view.isVisible
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.ItemTouchHelper
 import androidx.recyclerview.widget.LinearLayoutManager
@@ -21,6 +21,7 @@ import com.example.notepad.data.AppDatabase
 import com.example.notepad.data.ChecklistItem
 import com.example.notepad.data.Folder
 import com.example.notepad.data.FolderRepository
+import com.example.notepad.data.DayMath
 import com.example.notepad.data.Note
 import com.example.notepad.data.NoteRepository
 import com.example.notepad.databinding.ActivityNoteEditorBinding
@@ -75,6 +76,15 @@ class NoteEditorActivity : LockGuardedActivity() {
         set(value) {
             field = value
             updateSecureFlag()
+            binding.passwordButton.contentDescription = getString(
+                if (value.isEmpty()) R.string.action_set_note_password else R.string.action_remove_note_password
+            )
+        }
+    private var selectedPinned = false
+        set(value) {
+            field = value
+            binding.pinButton.setImageResource(if (value) R.drawable.ic_pin_filled else R.drawable.ic_pin_outline)
+            binding.pinButton.contentDescription = getString(if (value) R.string.action_unpin else R.string.action_pin)
         }
     override val showsPasswordProtectedNote get() = selectedPasswordHash.isNotEmpty()
     private var selectedPasswordSalt = ""
@@ -103,13 +113,19 @@ class NoteEditorActivity : LockGuardedActivity() {
             return true
         }
 
-        // The trailing "add item" row (ChecklistAdapter.VIEW_TYPE_ADD) isn't a real item -- never
-        // a valid drag target, or moveItem would try to insert past the real items' bounds.
+        // Never the "add item" row, the heading or a done item: see ChecklistAdapter.canDrag.
+        override fun getDragDirs(
+            recyclerView: androidx.recyclerview.widget.RecyclerView,
+            viewHolder: androidx.recyclerview.widget.RecyclerView.ViewHolder
+        ): Int = if (checklistAdapter.canDrag(viewHolder.bindingAdapterPosition)) {
+            super.getDragDirs(recyclerView, viewHolder)
+        } else 0
+
         override fun canDropOver(
             recyclerView: androidx.recyclerview.widget.RecyclerView,
             current: androidx.recyclerview.widget.RecyclerView.ViewHolder,
             target: androidx.recyclerview.widget.RecyclerView.ViewHolder
-        ): Boolean = target.itemViewType != ChecklistAdapter.VIEW_TYPE_ADD
+        ): Boolean = checklistAdapter.canDrag(target.bindingAdapterPosition)
 
         override fun onSwiped(viewHolder: androidx.recyclerview.widget.RecyclerView.ViewHolder, direction: Int) {}
     })
@@ -139,7 +155,13 @@ class NoteEditorActivity : LockGuardedActivity() {
         folderRepository = FolderRepository(db.folderDao(), db.noteDao())
 
         binding.folderRow.setOnClickListener { showFolderPicker() }
-        binding.imageRow.setOnClickListener { imagePickLauncher.launch("image/*") }
+        binding.photoButton.setOnClickListener { imagePickLauncher.launch("image/*") }
+        binding.reminderButton.setOnClickListener { openReminderScreen() }
+        binding.passwordButton.setOnClickListener { togglePassword() }
+        binding.pinButton.setOnClickListener { selectedPinned = !selectedPinned }
+        // Wraps a long title but still has no line breaks: a multi-line inputType would allow them.
+        binding.titleInput.setHorizontallyScrolling(false)
+        binding.titleInput.maxLines = 4
         binding.removeImageButton.setOnClickListener { removeImage() }
 
         binding.doneButton.setOnClickListener {
@@ -214,6 +236,7 @@ class NoteEditorActivity : LockGuardedActivity() {
         selectedReminderEndTimeMinutes = loaded?.reminderEndTimeMinutes ?: -1
         selectedFolderId = loaded?.folderId ?: 0L
         selectedImagePath = loaded?.imagePath ?: ""
+        selectedPinned = loaded?.pinned ?: false
         selectedPasswordHash = loaded?.passwordHash ?: ""
         selectedPasswordSalt = loaded?.passwordSalt ?: ""
         // While locked, the body/checklist is never loaded into the UI at all (not just
@@ -221,7 +244,6 @@ class NoteEditorActivity : LockGuardedActivity() {
         // or the accessibility tree until the right password is entered.
         isNoteLocked = selectedPasswordHash.isNotEmpty()
         updateFolderRowText()
-        updateImagePreview()
         applyTypeVisibility()
         updateReminderRowText()
         if (!isNoteLocked) loadBodyIntoViews()
@@ -237,7 +259,6 @@ class NoteEditorActivity : LockGuardedActivity() {
         applyTypeVisibility()
         updateReminderRowText()
         updateFolderRowText()
-        updateImagePreview()
         // New note: pick up on the color the user picked last time, rather than
         // always resetting to the same default, so a color scheme sticks across notes.
         selectColor(lastUsedColorIndex())
@@ -254,7 +275,6 @@ class NoteEditorActivity : LockGuardedActivity() {
     private fun setupChecklist() {
         checklistAdapter = ChecklistAdapter(
             checklistItems,
-            onChanged = { /* items mutate in place, nothing else needed */ },
             onStartDrag = { holder -> checklistTouchHelper.startDrag(holder) }
         )
         binding.checklistRecyclerView.layoutManager = LinearLayoutManager(this)
@@ -263,16 +283,17 @@ class NoteEditorActivity : LockGuardedActivity() {
     }
 
     private fun applyTypeVisibility() {
-        if (isNoteLocked) {
-            binding.bodyScroll.visibility = View.GONE
-            binding.checklistContainer.visibility = View.GONE
-            binding.lockOverlay.visibility = View.VISIBLE
-            return
-        }
-        binding.lockOverlay.visibility = View.GONE
         val isChecklist = noteType == Note.TYPE_CHECKLIST
-        binding.bodyScroll.visibility = if (isChecklist) View.GONE else View.VISIBLE
-        binding.checklistContainer.visibility = if (isChecklist) View.VISIBLE else View.GONE
+        binding.lockOverlay.isVisible = isNoteLocked
+        binding.bodyScroll.isVisible = !isNoteLocked && !isChecklist
+        binding.checklistRecyclerView.isVisible = !isNoteLocked && isChecklist
+        // While locked only the title and the note's color are within reach.
+        binding.noteDetails.isVisible = !isNoteLocked
+        binding.photoButton.isVisible = !isNoteLocked
+        binding.reminderButton.isVisible = !isNoteLocked
+        binding.passwordButton.isVisible = !isNoteLocked
+        binding.formatToolbar.isVisible = !isNoteLocked && !isChecklist
+        updateImagePreview()
     }
 
     private fun loadBodyIntoViews() {
@@ -329,7 +350,6 @@ class NoteEditorActivity : LockGuardedActivity() {
         binding.reminderRow.text = when {
             !hasDueDate -> getString(R.string.set_reminder)
             selectedReminderTimeMinutes >= 0 -> {
-                val dateText = DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(selectedDueDate))
                 val timeText = if (selectedReminderEndTimeMinutes >= 0) {
                     String.format(
                         java.util.Locale.getDefault(), "%02d:%02d – %02d:%02d",
@@ -342,19 +362,19 @@ class NoteEditorActivity : LockGuardedActivity() {
                         selectedReminderTimeMinutes / 60, selectedReminderTimeMinutes % 60
                     )
                 }
-                "$dateText, $timeText"
+                "${dayText(selectedDueDate)}, $timeText"
             }
-            else -> DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(selectedDueDate))
+            else -> dayText(selectedDueDate)
         }
-        // Small green dot at the end of the badge marks an active reminder, matching
-        // the reference screenshot in imagens/. Set as actual Drawables (rather than by
-        // resource id) so only the calendar icon gets the primary-color tint -- the green
-        // dot needs to stay green, not get overridden by a blanket drawableTint.
-        val calendarIcon = ContextCompat.getDrawable(this, android.R.drawable.ic_menu_my_calendar)?.apply {
-            DrawableCompat.setTint(this, binding.reminderRow.currentTextColor)
+    }
+
+    private fun dayText(dayMillis: Long): String {
+        val today = DayMath.startOfToday()
+        return when (dayMillis) {
+            today -> getString(R.string.reminder_when_today)
+            DayMath.addDays(today, 1) -> getString(R.string.reminder_when_tomorrow)
+            else -> DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(dayMillis))
         }
-        val reminderDot = if (hasDueDate) ContextCompat.getDrawable(this, R.drawable.shape_dot_green) else null
-        binding.reminderRow.setCompoundDrawablesRelativeWithIntrinsicBounds(calendarIcon, null, reminderDot, null)
     }
 
     private fun updateFolderRowText() {
@@ -441,12 +461,12 @@ class NoteEditorActivity : LockGuardedActivity() {
     }
 
     private fun updateImagePreview() {
-        if (selectedImagePath.isBlank()) {
+        if (selectedImagePath.isBlank() || isNoteLocked) {
             binding.imagePreviewContainer.visibility = View.GONE
-            binding.imageRow.text = getString(R.string.add_photo)
+            binding.photoButton.contentDescription = getString(R.string.add_photo)
             return
         }
-        binding.imageRow.text = getString(R.string.change_photo)
+        binding.photoButton.contentDescription = getString(R.string.change_photo)
         binding.imagePreviewContainer.visibility = View.VISIBLE
         val bitmap = decodeSampledBitmap(selectedImagePath, 240, 240)
         if (bitmap != null) {
@@ -455,7 +475,7 @@ class NoteEditorActivity : LockGuardedActivity() {
             // The file isn't here (e.g. a synced photo not downloaded yet). Keep the reference:
             // clearing it would save as "photo removed" and erase it on every other device too.
             binding.imagePreviewContainer.visibility = View.GONE
-            binding.imageRow.text = getString(R.string.add_photo)
+            binding.photoButton.contentDescription = getString(R.string.add_photo)
         }
     }
 
@@ -498,9 +518,10 @@ class NoteEditorActivity : LockGuardedActivity() {
 
     /** Builds the row of tappable color circles used to tag the note's color, as seen in ColorNote. */
     private fun buildColorRow() {
-        val sizePx = (28 * resources.displayMetrics.density).toInt()
+        val sizePx = (30 * resources.displayMetrics.density).toInt()
         val ringPaddingPx = (6 * resources.displayMetrics.density).toInt()
-        val marginPx = (6 * resources.displayMetrics.density).toInt()
+        val marginPx = (10 * resources.displayMetrics.density).toInt()
+        val colorNames = resources.getStringArray(R.array.note_color_names)
 
         NoteColors.values.forEachIndexed { index, colorRes ->
             // Each cell stays visible at all times; only the selection ring
@@ -523,6 +544,7 @@ class NoteEditorActivity : LockGuardedActivity() {
                 layoutParams = android.widget.FrameLayout.LayoutParams(sizePx, sizePx, android.view.Gravity.CENTER)
                 setBackgroundResource(R.drawable.shape_color_swatch)
                 backgroundTintList = ColorStateList.valueOf(getColor(colorRes))
+                contentDescription = colorNames[index]
                 setOnClickListener { selectColor(index) }
             }
             cell.addView(ring)
@@ -552,6 +574,7 @@ class NoteEditorActivity : LockGuardedActivity() {
             backgroundTintList = ColorStateList.valueOf(getColor(R.color.app_surface))
             setImageResource(R.drawable.ic_add_circle)
             setColorFilter(getColor(R.color.on_surface_variant))
+            contentDescription = getString(R.string.custom_color_title)
             setOnClickListener { openColorPickerDialog() }
         }
         customCell.addView(customColorRing)
@@ -561,9 +584,7 @@ class NoteEditorActivity : LockGuardedActivity() {
         selectColor(DEFAULT_COLOR_INDEX)
     }
 
-    /** Tints only the toolbar/header to the selected note color, as requested -- the rest of the
-     *  editor (body text, checklist) stays on the fixed black background set in the layout, with
-     *  fixed light text, regardless of which note color is picked. */
+    /** Picks a palette color for the note, which also tints the whole screen ([applyNoteColor]). */
     private fun selectColor(index: Int) {
         selectedColorIndex = index
         selectedCustomColor = null
@@ -575,7 +596,7 @@ class NoteEditorActivity : LockGuardedActivity() {
         customColorButton.colorFilter = null
         customColorButton.backgroundTintList = ColorStateList.valueOf(getColor(R.color.app_surface))
 
-        applyHeaderColor(getColor(NoteColors.colorResFor(index)))
+        applyNoteColor(getColor(NoteColors.colorResFor(index)))
     }
 
     /** Picked from [openColorPickerDialog] -- mutually exclusive with the fixed palette: clears
@@ -587,20 +608,20 @@ class NoteEditorActivity : LockGuardedActivity() {
         customColorButton.setImageDrawable(null)
         customColorButton.backgroundTintList = ColorStateList.valueOf(argb)
 
-        applyHeaderColor(argb)
+        applyNoteColor(argb)
     }
 
-    private fun applyHeaderColor(colorInt: Int) {
-        val headerTextColor = if (NoteColors.isLight(colorInt)) 0xFF1A1A1A.toInt() else 0xFFF5F5F5.toInt()
-        val bodyTextColor = getColor(R.color.note_editor_body_text)
-
-        binding.toolbarRoot.setBackgroundColor(colorInt)
-        binding.doneButton.setColorFilter(headerTextColor)
-        binding.overflowButton.setColorFilter(headerTextColor)
+    /** A light tint only, so the theme's normal text colors stay readable over any note color. */
+    private fun applyNoteColor(colorInt: Int) {
+        val background = NoteColors.screenTint(getColor(R.color.app_background), colorInt, 0.10f)
+        val bar = NoteColors.screenTint(getColor(R.color.toolbar_background), colorInt, 0.16f)
+        binding.editorRoot.setBackgroundColor(background)
+        binding.editorTools.setBackgroundColor(bar)
+        binding.colorRowScroll.setBackgroundColor(bar)
         binding.colorToggleButton.backgroundTintList = ColorStateList.valueOf(colorInt)
-
-        checklistAdapter.setTextColor(bodyTextColor)
-        updateReminderRowText() // re-tints the badge's calendar icon to match the header text color
+        window.statusBarColor = background
+        // Older versions only draw light buttons, on the theme's black (see navigation_bar).
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) window.navigationBarColor = bar
     }
 
     /** RGB picker for a free note color, beyond the 8 fixed palette swatches -- 3 plain sliders
@@ -663,7 +684,7 @@ class NoteEditorActivity : LockGuardedActivity() {
     }
 
     private fun toggleColorRow() {
-        binding.colorRow.visibility = if (binding.colorRow.visibility == View.VISIBLE) View.GONE else View.VISIBLE
+        binding.colorRowScroll.isVisible = !binding.colorRowScroll.isVisible
     }
 
     private fun showOverflowMenu() {
@@ -683,13 +704,17 @@ class NoteEditorActivity : LockGuardedActivity() {
                 R.id.action_share -> { shareNote(); true }
                 R.id.action_share_image -> { shareNoteAsImage(); true }
                 R.id.action_toggle_password -> {
-                    if (selectedPasswordHash.isEmpty()) showSetNotePasswordDialog() else showRemoveNotePasswordConfirm()
+                    togglePassword()
                     true
                 }
                 else -> false
             }
         }
         popup.show()
+    }
+
+    private fun togglePassword() {
+        if (selectedPasswordHash.isEmpty()) showSetNotePasswordDialog() else showRemoveNotePasswordConfirm()
     }
 
     /** No date/reminder required, unlike the calendar-driven lock elsewhere in the app -- just a
@@ -819,6 +844,7 @@ class NoteEditorActivity : LockGuardedActivity() {
         val reminderEndTimeMinutes = selectedReminderEndTimeMinutes
         val folderId = selectedFolderId
         val imagePath = selectedImagePath
+        val pinned = selectedPinned
         // Generated here (synchronously, on whatever thread called saveIfNeeded -- always the
         // main thread, from onPause) rather than left to Note's own default random generator
         // inside the coroutine below, specifically so pendingNewNoteUuid (and therefore
@@ -864,6 +890,7 @@ class NoteEditorActivity : LockGuardedActivity() {
                         reminderEndTimeMinutes = reminderEndTimeMinutes,
                         folderId = folderId,
                         imagePath = imagePath,
+                        pinned = pinned,
                         modifiedDate = System.currentTimeMillis()
                     )
                     // This runs on every onPause, including after just opening a note to read it.
@@ -898,6 +925,7 @@ class NoteEditorActivity : LockGuardedActivity() {
                         reminderEndTimeMinutes = reminderEndTimeMinutes,
                         folderId = folderId,
                         imagePath = imagePath,
+                        pinned = pinned,
                         uuid = newNoteUuid!!
                     )
                     val id = repo.insert(draft)

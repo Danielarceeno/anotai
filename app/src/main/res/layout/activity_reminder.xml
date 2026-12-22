@@ -56,7 +56,7 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="8dp"
             android:layout_marginBottom="20dp"
-            app:icon="@android:drawable/ic_menu_my_calendar" />
+            app:icon="@drawable/ic_calendar" />
 
         <TextView
             android:layout_width="wrap_content"
@@ -71,7 +71,7 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="8dp"
             android:layout_marginBottom="20dp"
-            app:icon="@android:drawable/ic_menu_recent_history" />
+            app:icon="@drawable/ic_schedule" />
 
         <TextView
             android:layout_width="wrap_content"

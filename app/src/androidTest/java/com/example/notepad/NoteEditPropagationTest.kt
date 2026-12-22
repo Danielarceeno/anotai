@@ -8,6 +8,7 @@ import androidx.test.espresso.Espresso.onView
 import androidx.test.espresso.action.ViewActions.click
 import androidx.test.espresso.matcher.ViewMatchers.withContentDescription
 import androidx.test.espresso.matcher.ViewMatchers.withId
+import androidx.test.espresso.matcher.ViewMatchers.withText
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.rule.GrantPermissionRule
@@ -102,7 +103,7 @@ class NoteEditPropagationTest {
         val intent = Intent(context, CalendarActivity::class.java).putExtra(CalendarActivity.EXTRA_OPEN_TODAY, true)
 
         ActivityScenario.launch<CalendarActivity>(intent).use {
-            onView(withContentDescription("Milk")).perform(click())
+            onView(withText("Milk")).perform(click())
             val ticked = pollUntil(id) { it.body == "[x] Milk" }
 
             assertEquals("[x] Milk", ticked.body)

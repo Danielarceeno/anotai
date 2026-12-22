@@ -20,6 +20,7 @@ import com.example.notepad.data.NoteRepository
 import com.example.notepad.ui.CalendarActivity
 import java.util.Calendar
 import kotlinx.coroutines.runBlocking
+import org.hamcrest.Matchers.allOf
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -30,7 +31,7 @@ import org.junit.runner.RunWith
  * due on an earlier day (so this only passes if RecurrenceUtils.occursOn is actually wired up
  * through CalendarActivity.buildDays, not just correct in isolation -- see RecurrenceUtilsTest
  * for the pure-function version of that), and a pinned note (regression guard for the pinned
- * star added to DayNotesDialog).
+ * star added to DayNotesPanel).
  */
 @RunWith(AndroidJUnit4::class)
 class CalendarDayDialogShowsNotesTest {
@@ -74,7 +75,7 @@ class CalendarDayDialogShowsNotesTest {
         onView(withId(R.id.notesContainer)).check(matches(hasDescendant(withText("Due today"))))
         onView(withId(R.id.notesContainer)).check(matches(hasDescendant(withText("Daily recurring"))))
         onView(withId(R.id.notesContainer)).check(matches(hasDescendant(withText("Pinned today"))))
-        onView(withContentDescription(R.string.note_pinned)).check(matches(isDisplayed()))
+        onView(allOf(withContentDescription(R.string.note_pinned), isDisplayed())).check(matches(isDisplayed()))
     }
 
     private fun startOfDay(cal: Calendar): Long = (cal.clone() as Calendar).apply {

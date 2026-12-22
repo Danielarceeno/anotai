@@ -9,7 +9,6 @@ import androidx.test.espresso.Espresso.pressBack
 import androidx.test.espresso.assertion.ViewAssertions.matches
 import androidx.test.espresso.matcher.ViewMatchers.hasDescendant
 import androidx.test.espresso.matcher.ViewMatchers.withId
-import androidx.test.espresso.matcher.ViewMatchers.withSubstring
 import androidx.test.espresso.matcher.ViewMatchers.withText
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -70,7 +69,7 @@ class CalendarOpenSpecificDayTest {
         // (cancelable) day dialog first -- it's a separate window on top, so Espresso's default
         // root resolution won't find a view from the main Activity's window behind it otherwise.
         pressBack()
-        onView(withId(R.id.monthLabel)).check(matches(withSubstring(expectedMonthLabel)))
+        onView(withId(R.id.monthLabel)).check(matches(withText(org.hamcrest.Matchers.equalToIgnoringCase(expectedMonthLabel))))
     }
 
     private fun startOfDay(cal: Calendar): Long = (cal.clone() as Calendar).apply {

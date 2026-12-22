@@ -4,6 +4,7 @@
      locked-preview text and lock icon used everywhere else in the app (list, search, calendar,
      "today" widget), never the real body. -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
     android:id="@+id/widgetPickedRoot"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
@@ -23,7 +24,9 @@
             android:layout_height="14dp"
             android:layout_marginEnd="4dp"
             android:contentDescription="@string/note_locked"
-            android:src="@android:drawable/ic_lock_lock"
+            android:src="@drawable/ic_lock"
+            android:tint="@color/widget_on_background"
+            tools:ignore="UseAppTint"
             android:visibility="gone" />
 
         <TextView

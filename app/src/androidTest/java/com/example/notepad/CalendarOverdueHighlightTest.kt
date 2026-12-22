@@ -34,7 +34,7 @@ import org.junit.runner.RunWith
  * Feature test for the user-requested overdue cue: a day strictly before today with a reminder
  * that's still not marked done gets its title text (not the calendar grid cell -- an earlier
  * version tinted the whole cell background, which the user asked to undo) colored red in the day
- * dialog (DayNotesDialog / R.color.task_overdue_text). Opens straight to the day under test via
+ * dialog (DayNotesPanel / R.color.task_overdue_text). Opens straight to the day under test via
  * [CalendarActivity.EXTRA_OPEN_DAY_MILLIS] (the same mechanism the daily notification and the
  * widget's per-note taps now use -- see CalendarActivity.openDayMillisFrom) rather than navigating
  * the grid by hand, which also doubles as coverage for that extra actually landing on the right day.

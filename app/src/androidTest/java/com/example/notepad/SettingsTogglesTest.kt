@@ -15,7 +15,6 @@ import com.example.notepad.ui.SettingsActivity
 import com.example.notepad.widget.WidgetPrefs
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -31,13 +30,10 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class SettingsTogglesTest {
 
+    // Reset before the screen opens, not in a @Before: its switches read their state on opening.
     @get:Rule
-    val activityRule = ActivityScenarioRule(SettingsActivity::class.java)
-
-    @Before
-    fun resetState() {
-        TestPrereqs.resetAppState()
-    }
+    val ruleChain: org.junit.rules.TestRule =
+        org.junit.rules.RuleChain.outerRule(TestPrereqs.resetStateRule()).around(ActivityScenarioRule(SettingsActivity::class.java))
 
     @Test
     fun turningOffNotifications_persistsAndReflectsInTheSwitch() {

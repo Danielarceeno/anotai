@@ -9,10 +9,13 @@ import android.os.Build
 import android.os.Bundle
 import android.os.PowerManager
 import android.provider.Settings
+import android.text.format.DateUtils
 import android.view.View
 import android.widget.LinearLayout
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.view.ViewCompat
+import androidx.core.view.accessibility.AccessibilityNodeInfoCompat.AccessibilityActionCompat
 import androidx.lifecycle.Observer
 import androidx.lifecycle.lifecycleScope
 import com.example.notepad.databinding.ItemCalendarDayBinding
@@ -39,25 +42,22 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
-/** [dotColors] is capped at 3 (as many dots as the grid cell has room for), one per note
- *  due that day, each tinted to that note's own resolved color (its custom RGB pick, if it has
- *  one, otherwise its palette color -- see [NoteColors.resolveArgb]) -- see
- *  [CalendarActivity.renderDays]. [holidayName] is null unless [CalendarPrefs.isHolidaysEnabled].
- *  An overdue, not-done task on a given day is flagged in [DayNotesDialog] itself (by its own
- *  title text, in red), not here on the grid cell -- see that class's `isOverdue` check. */
+/** [titles] are the notes due that day, in the same order [DayNotesPanel] lists them.
+ *  [holidayName] is null unless [CalendarPrefs.isHolidaysEnabled]. An overdue, not-done task is
+ *  flagged in [DayNotesPanel] (by its own title text, in red), not here on the grid cell. */
 data class CalendarDay(
     val dayOfMonth: Int,
     val dateMillis: Long,
     val inCurrentMonth: Boolean,
     val isToday: Boolean,
-    val dotColors: List<Int>,
+    val titles: List<DayTitle>,
     val holidayName: String?
 )
 
 /**
- * Monthly grid with a dot under any day that has a note due, mirroring the
- * reference screenshots. This is the app's launcher activity: it's the first
- * screen shown on open, with a menu to reach the notes list/search and a FAB
+ * Monthly grid with the titles of the notes due on each day (see
+ * [DayTitlesView]). This is the app's launcher activity: it's the first
+ * screen shown on open, with [BottomNav] to reach the notes and folders, and a FAB
  * to add a note directly on the selected day.
  */
 class CalendarActivity : AppCompatActivity() {
@@ -121,6 +121,10 @@ class CalendarActivity : AppCompatActivity() {
         binding.prevMonthButton.setOnClickListener { changeMonth(-1) }
         binding.nextMonthButton.setOnClickListener { changeMonth(1) }
         binding.monthLabel.setOnClickListener { showMonthPicker() }
+        // Not a content description: that would hide the month's own name from TalkBack.
+        ViewCompat.replaceAccessibilityAction(
+            binding.monthLabel, AccessibilityActionCompat.ACTION_CLICK, getString(R.string.pick_date), null
+        )
 
         binding.addNoteButton.setOnClickListener {
             AddNoteTypeDialog.show(
@@ -130,12 +134,10 @@ class CalendarActivity : AppCompatActivity() {
             )
         }
 
+        BottomNav.setUp(this, binding.bottomNav.root, R.id.nav_calendar)
+
         binding.toolbar.setOnMenuItemClickListener { item ->
             when (item.itemId) {
-                R.id.action_notes -> {
-                    startActivity(Intent(this, MainActivity::class.java))
-                    true
-                }
                 R.id.action_search -> {
                     startActivity(Intent(this, SearchActivity::class.java))
                     true
@@ -366,6 +368,7 @@ class CalendarActivity : AppCompatActivity() {
     @SuppressLint("InlinedApi")
     private fun showNotificationPermissionDeniedSnackbar() {
         Snackbar.make(binding.root, R.string.notifications_disabled_message, Snackbar.LENGTH_LONG)
+            .setAnchorView(binding.addNoteButton)
             .setAction(R.string.notifications_disabled_action) {
                 startActivity(
                     Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
@@ -390,6 +393,7 @@ class CalendarActivity : AppCompatActivity() {
         prefs.edit().putBoolean(KEY_BATTERY_PROMPT_SHOWN, true).apply()
 
         Snackbar.make(binding.root, R.string.battery_optimization_message, Snackbar.LENGTH_LONG)
+            .setAnchorView(binding.addNoteButton)
             .setAction(R.string.battery_optimization_action) {
                 startActivity(
                     Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName"))
@@ -496,6 +500,7 @@ class CalendarActivity : AppCompatActivity() {
     /** Called only when the displayed month changes: recomputes the grid range. */
     private fun renderMonth() {
         binding.monthLabel.text = SimpleDateFormat("MMMM yyyy", Locale.getDefault()).format(calendar.time)
+            .replaceFirstChar { it.uppercase() }
         displayedMonth = calendar.get(Calendar.MONTH)
 
         val monthStart = calendar.clone() as Calendar
@@ -513,17 +518,24 @@ class CalendarActivity : AppCompatActivity() {
         val cursor = gridStartCalendar.clone() as Calendar
         val todayMillis = startOfDay(Calendar.getInstance())
         val holidaysEnabled = CalendarPrefs.isHolidaysEnabled(this)
+        val displayTitles = allReminders.associate { it.id to NoteFormatting.displayTitle(this, it) }
         val days = mutableListOf<CalendarDay>()
         repeat(42) {
             val dayStart = startOfDay(cursor)
-            val notesForDay = allReminders.filter { RecurrenceUtils.occursOn(it, dayStart) }
+            val notesForDay = notesOn(dayStart)
             days.add(
                 CalendarDay(
                     dayOfMonth = cursor.get(Calendar.DAY_OF_MONTH),
                     dateMillis = dayStart,
                     inCurrentMonth = cursor.get(Calendar.MONTH) == displayedMonth,
                     isToday = dayStart == todayMillis,
-                    dotColors = notesForDay.map { NoteColors.resolveArgb(this, it) }.take(3),
+                    titles = notesForDay.map { note ->
+                        DayTitle(
+                            text = displayTitles.getValue(note.id),
+                            color = NoteColors.resolveArgb(this, note),
+                            done = RecurrenceUtils.isCompletedOn(note, dayStart)
+                        )
+                    },
                     holidayName = if (holidaysEnabled) BrazilianHolidays.nameFor(dayStart) else null
                 )
             )
@@ -531,6 +543,10 @@ class CalendarActivity : AppCompatActivity() {
         }
         renderDays(days)
     }
+
+    /** Pinned first, same convention as the main notes list (NoteRepository.observeAllPaged). */
+    private fun notesOn(dayMillis: Long): List<Note> =
+        allReminders.filter { RecurrenceUtils.occursOn(it, dayMillis) }.sortedByDescending { it.pinned }
 
     private fun renderDays(days: List<CalendarDay>) {
         currentDays = days
@@ -554,22 +570,11 @@ class CalendarActivity : AppCompatActivity() {
                     }
                 )
             )
-            // Up to 3 dots, one per note due that day (reference screenshots show 1-3
-            // small squares stacked for multiple notes rather than a single dot), each tinted
-            // to that note's own color instead of one fixed color for every note.
-            val dots = listOf(cell.dot1, cell.dot2, cell.dot3)
-            dots.forEachIndexed { dotIndex, dot ->
-                val dotColor = day.dotColors.getOrNull(dotIndex)
-                if (dotColor != null) {
-                    dot.visibility = View.VISIBLE
-                    // mutate() first: the drawable's constant state is otherwise shared across
-                    // every dot inflated from the same @drawable/shape_dot resource, so without
-                    // it tinting one dot would tint all of them.
-                    dot.background.mutate().setTint(dotColor)
-                } else {
-                    dot.visibility = View.INVISIBLE
-                }
-            }
+            cell.dayTitles.titles = day.titles
+            cell.dayTitles.alpha = if (day.inCurrentMonth) 1f else 0.4f
+            // The titles are drawn, not text views, so TalkBack only knows what's said here.
+            val date = DateUtils.formatDateTime(this, day.dateMillis, DateUtils.FORMAT_SHOW_DATE)
+            cell.root.contentDescription = (listOfNotNull(date, day.holidayName) + day.titles.map { it.text }).joinToString(", ")
         }
     }
 
@@ -583,33 +588,34 @@ class CalendarActivity : AppCompatActivity() {
     private fun showDayDialog(dateMillis: Long) {
         LockState.markActive(this) // the dialog's prev/next arrows land here too
         selectedDayMillis = dateMillis
-        // Pinned first, same convention as the main notes list (NoteRepository.observeAllPaged).
-        val notesForDay = allReminders.filter { RecurrenceUtils.occursOn(it, dateMillis) }
-            .sortedByDescending { it.pinned }
+        val notesForDay = notesOn(dateMillis)
         val holidayName = if (CalendarPrefs.isHolidaysEnabled(this)) BrazilianHolidays.nameFor(dateMillis) else null
-        val dayLabel = SimpleDateFormat("EEE, MMMM d", Locale.getDefault()).format(java.util.Date(dateMillis)).let {
-            if (holidayName != null) "$it — $holidayName" else it
-        }
 
-        DayNotesDialog.show(
-            this,
-            dayLabel = dayLabel,
-            dayMillis = dateMillis,
-            notes = notesForDay,
-            onNoteClick = { note -> openEditorForExisting(note.id, note.type) },
-            onToggleComplete = { note, completed -> toggleCompleted(note, dateMillis, completed) },
-            onRemove = { note -> removeNote(note) },
-            onAddText = { openEditor(dateMillis, Note.TYPE_TEXT) },
-            onAddChecklist = { openEditor(dateMillis, Note.TYPE_CHECKLIST) },
-            // DayMath.addDays, not +/- 24h: the result becomes selectedDayMillis (and so a new
-            // note's dueDate), which has to stay an exact start-of-day value across a DST change.
-            onPrevDay = { showDayDialog(DayMath.addDays(dateMillis, -1)) },
-            onNextDay = { showDayDialog(DayMath.addDays(dateMillis, 1)) },
-            onToggleChecklistItem = { note, index, checked -> toggleChecklistItem(note, index, checked) }
-        )
+        val panel = dayPanel?.takeIf { it.isShowing } ?: DayNotesPanel(this, dayPanelActions).also { dayPanel = it }
+        panel.render(dateMillis, notesForDay, holidayName)
+        if (!panel.isShowing) panel.show()
     }
 
-    /** Serializes [toggleChecklistItem]/[toggleCompleted]. [DayNotesDialog] hands back the [Note]
+    private var dayPanel: DayNotesPanel? = null
+
+    private val dayPanelActions = object : DayNotesPanel.Actions {
+        override fun onNoteClick(note: Note) = openEditorForExisting(note.id, note.type)
+        override fun onToggleComplete(note: Note, dayMillis: Long, completed: Boolean) =
+            toggleCompleted(note, dayMillis, completed)
+        override fun onToggleChecklistItem(note: Note, itemIndex: Int, checked: Boolean) =
+            toggleChecklistItem(note, itemIndex, checked)
+        override fun onRemove(note: Note) = removeNote(note)
+        override fun onAdd(dayMillis: Long, noteType: Int) = openEditor(dayMillis, noteType)
+        override fun onShowDay(dayMillis: Long) = showDayDialog(dayMillis)
+    }
+
+    override fun onDestroy() {
+        // Also reached when the lock screen takes over: the panel must not outlive this screen.
+        dayPanel?.dismiss()
+        super.onDestroy()
+    }
+
+    /** Serializes [toggleChecklistItem]/[toggleCompleted]. [DayNotesPanel] hands back the [Note]
      *  it was opened with for every tap, however many taps came before it, so each change has to
      *  be applied to the row as it is *now*, not to that snapshot: writing `snapshot.copy(...)`
      *  meant ticking a second checklist item silently un-ticked the first one again, and marking
@@ -650,6 +656,7 @@ class CalendarActivity : AppCompatActivity() {
             NoteReminderScheduler.cancel(applicationContext, note.id)
         }
         Snackbar.make(binding.root, R.string.note_deleted_message, Snackbar.LENGTH_LONG)
+            .setAnchorView(binding.addNoteButton)
             .setAction(R.string.action_undo) {
                 lifecycleScope.launch {
                     repository.restore(note.id)

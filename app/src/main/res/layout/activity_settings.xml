@@ -30,7 +30,7 @@
                 android:paddingVertical="4dp"
                 android:text="@string/settings_appearance_title"
                 android:textAppearance="?attr/textAppearanceLabelLarge"
-                android:textColor="?attr/colorPrimary" />
+                android:textColor="@color/accent_text" />
 
             <LinearLayout
                 android:id="@+id/themeRow"
@@ -63,7 +63,7 @@
                 android:paddingVertical="4dp"
                 android:text="@string/settings_calendar_title"
                 android:textAppearance="?attr/textAppearanceLabelLarge"
-                android:textColor="?attr/colorPrimary" />
+                android:textColor="@color/accent_text" />
 
             <LinearLayout
                 android:layout_width="match_parent"
@@ -136,7 +136,7 @@
                 android:paddingVertical="4dp"
                 android:text="@string/settings_notifications_section_title"
                 android:textAppearance="?attr/textAppearanceLabelLarge"
-                android:textColor="?attr/colorPrimary" />
+                android:textColor="@color/accent_text" />
 
             <LinearLayout
                 android:layout_width="match_parent"
@@ -168,7 +168,7 @@
                 android:paddingVertical="4dp"
                 android:text="@string/settings_organization_title"
                 android:textAppearance="?attr/textAppearanceLabelLarge"
-                android:textColor="?attr/colorPrimary" />
+                android:textColor="@color/accent_text" />
 
             <LinearLayout
                 android:id="@+id/foldersRow"
@@ -210,7 +210,7 @@
                 android:paddingVertical="4dp"
                 android:text="@string/settings_widget_title"
                 android:textAppearance="?attr/textAppearanceLabelLarge"
-                android:textColor="?attr/colorPrimary" />
+                android:textColor="@color/accent_text" />
 
             <LinearLayout
                 android:id="@+id/widgetRangeRow"
@@ -243,7 +243,7 @@
                 android:paddingVertical="4dp"
                 android:text="@string/settings_backup_title"
                 android:textAppearance="?attr/textAppearanceLabelLarge"
-                android:textColor="?attr/colorPrimary" />
+                android:textColor="@color/accent_text" />
 
             <LinearLayout
                 android:id="@+id/exportRow"
@@ -311,7 +311,7 @@
                 android:paddingVertical="4dp"
                 android:text="@string/settings_security_title"
                 android:textAppearance="?attr/textAppearanceLabelLarge"
-                android:textColor="?attr/colorPrimary" />
+                android:textColor="@color/accent_text" />
 
             <LinearLayout
                 android:layout_width="match_parent"

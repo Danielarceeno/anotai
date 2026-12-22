@@ -33,7 +33,7 @@ object CalendarPrefs {
     }
 
     /** Colors an overdue, not-yet-done task's title red in the day dialog (see
-     *  [com.example.notepad.ui.DayNotesDialog]'s `isOverdue`) -- on by default, unlike the other
+     *  [com.example.notepad.ui.DayNotesPanel]'s `styleTitle`) -- on by default, unlike the other
      *  toggles here, since it was the app's existing behavior before this setting existed. */
     fun isOverdueHighlightEnabled(context: Context): Boolean =
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)

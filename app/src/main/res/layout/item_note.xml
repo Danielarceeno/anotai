@@ -1,68 +1,102 @@
 <?xml version="1.0" encoding="utf-8"?>
-<com.google.android.material.card.MaterialCardView
-    xmlns:android="http://schemas.android.com/apk/res/android"
+<com.google.android.material.card.MaterialCardView xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:layout_marginBottom="8dp"
-    app:cardCornerRadius="8dp"
-    app:cardElevation="1dp">
+    app:cardCornerRadius="16dp"
+    app:cardElevation="0dp"
+    app:strokeWidth="1dp">
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:orientation="vertical"
-        android:padding="12dp">
+        android:baselineAligned="false"
+        android:orientation="horizontal"
+        android:paddingStart="16dp"
+        android:paddingEnd="0dp">
 
         <LinearLayout
-            android:layout_width="match_parent"
+            android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:gravity="center_vertical"
-            android:orientation="horizontal">
+            android:layout_weight="1"
+            android:orientation="vertical"
+            android:paddingVertical="12dp">
 
             <TextView
                 android:id="@+id/titleView"
-                android:layout_width="0dp"
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:textStyle="bold"
-                android:textAppearance="?attr/textAppearanceTitleMedium" />
+                android:ellipsize="end"
+                android:maxLines="2"
+                android:textAppearance="?attr/textAppearanceTitleMedium"
+                android:textColor="@color/on_surface" />
 
-            <ImageView
-                android:id="@+id/lockIcon"
-                android:layout_width="18dp"
-                android:layout_height="18dp"
-                android:layout_marginEnd="4dp"
-                android:contentDescription="@string/note_locked"
-                android:src="@android:drawable/ic_lock_lock"
-                android:visibility="gone" />
+            <TextView
+                android:id="@+id/bodyView"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:ellipsize="end"
+                android:maxLines="2"
+                android:textAppearance="?attr/textAppearanceBodyMedium"
+                android:textColor="@color/note_card_meta" />
 
-            <ImageView
-                android:id="@+id/repeatIcon"
-                android:layout_width="18dp"
-                android:layout_height="18dp"
-                android:layout_marginEnd="4dp"
-                android:contentDescription="@string/note_repeats"
-                android:src="@drawable/ic_repeat"
-                android:visibility="gone" />
+            <com.google.android.material.progressindicator.LinearProgressIndicator
+                android:id="@+id/checklistProgress"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:importantForAccessibility="no"
+                app:indicatorTrackGapSize="0dp"
+                app:trackCornerRadius="2dp"
+                app:trackStopIndicatorSize="0dp"
+                app:trackThickness="4dp" />
 
-            <ImageButton
-                android:id="@+id/pinButton"
-                android:layout_width="36dp"
-                android:layout_height="36dp"
-                android:background="?attr/selectableItemBackgroundBorderless"
-                android:contentDescription="@string/action_pin" />
+            <com.google.android.material.chip.ChipGroup
+                android:id="@+id/metaRow"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                app:chipSpacingHorizontal="12dp"
+                app:chipSpacingVertical="2dp">
+
+                <TextView
+                    android:id="@+id/lockMeta"
+                    style="@style/NoteCardMeta"
+                    app:drawableStartCompat="@drawable/ic_lock" />
+                <TextView
+                    android:id="@+id/checklistMeta"
+                    style="@style/NoteCardMeta"
+                    app:drawableStartCompat="@drawable/ic_checklist" />
+                <TextView
+                    android:id="@+id/dateMeta"
+                    style="@style/NoteCardMeta"
+                    app:drawableStartCompat="@drawable/ic_calendar" />
+                <TextView
+                    android:id="@+id/repeatMeta"
+                    style="@style/NoteCardMeta"
+                    app:drawableStartCompat="@drawable/ic_repeat" />
+                <TextView
+                    android:id="@+id/folderMeta"
+                    style="@style/NoteCardMeta"
+                    app:drawableStartCompat="@drawable/ic_folder" />
+
+            </com.google.android.material.chip.ChipGroup>
 
         </LinearLayout>
 
-        <TextView
-            android:id="@+id/bodyView"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="4dp"
-            android:maxLines="2"
-            android:ellipsize="end"
-            android:textAppearance="?attr/textAppearanceBodyMedium" />
+        <ImageButton
+            android:id="@+id/pinButton"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="@string/action_pin"
+            android:padding="14dp"
+            android:scaleType="fitCenter"
+            android:src="@drawable/ic_pin_outline"
+            app:tint="@color/note_card_meta" />
 
     </LinearLayout>
+
 </com.google.android.material.card.MaterialCardView>

@@ -33,10 +33,35 @@ object NoteColors {
         return luminance > 0.6
     }
 
-    /** [colorInt] lightened a bit, for a note card's own press-feedback tint -- each card is a
-     *  different, often saturated color, so a plain fixed-color ripple on top either barely
-     *  shows or looks muddy; blending the card's *own* color toward white instead keeps the
-     *  feedback obviously tied to that specific card. */
-    fun pressColor(colorInt: Int): Int =
-        androidx.core.graphics.ColorUtils.blendARGB(colorInt, android.graphics.Color.WHITE, 0.2f)
+    /** [noteColor] for a small mark (bar, dot, circle) on the screen's own background: pulled
+     *  toward the text color, or a black note's mark would vanish on the dark theme. */
+    fun accentFor(context: Context, noteColor: Int): Int =
+        blend(noteColor, context.getColor(R.color.on_surface), 0.35f)
+
+    /** The editor's screen color: [surface] with [ratio] of the note's color. The default black
+     *  and the grays leave the theme's own color alone. */
+    fun screenTint(surface: Int, noteColor: Int, ratio: Float): Int =
+        if (isGray(noteColor)) surface else blend(surface, noteColor, ratio)
+
+    /** A note card's background: the theme's [surface] with a hint of the note's own color, light
+     *  enough that the theme's normal text colors stay readable on any color. */
+    fun cardTint(surface: Int, noteColor: Int): Int = blend(surface, noteColor, if (isGray(noteColor)) 0.06f else 0.17f)
+
+    fun cardStroke(surface: Int, noteColor: Int): Int = blend(surface, noteColor, if (isGray(noteColor)) 0.2f else 0.38f)
+
+    /** Black is the default note color: at full strength it would turn most of the list gray. */
+    private fun isGray(color: Int): Boolean {
+        val channels = listOf(color shr 16 and 0xFF, color shr 8 and 0xFF, color and 0xFF)
+        return channels.max() - channels.min() < 16
+    }
+
+    /** Opaque mix of [from] and [to], [ratio] being [to]'s share. */
+    fun blend(from: Int, to: Int, ratio: Float): Int {
+        fun channel(shift: Int): Int {
+            val a = from shr shift and 0xFF
+            val b = to shr shift and 0xFF
+            return Math.round(a + (b - a) * ratio) shl shift
+        }
+        return (0xFF shl 24) or channel(16) or channel(8) or channel(0)
+    }
 }

@@ -20,21 +20,20 @@
     <!-- App theme palette, light mode: ColorNote's teal accent on a plain light surface. -->
     <color name="accent_teal">#4FB8AA</color>
     <color name="on_accent_teal">#06201C</color>
+    <!-- The accent as small text: accent_teal is too pale to read on the light theme's white. -->
+    <color name="accent_text">#1D7568</color>
+    <color name="accent_container">#CFE9E3</color>
+    <!-- Secondary and overdue text on a note card, readable over every tint in NoteColors.cardTint. -->
+    <color name="note_card_meta">#4A4F54</color>
+    <color name="note_card_overdue">#A3201A</color>
     <color name="app_background">#FFFFFF</color>
     <color name="app_surface">#FFFFFF</color>
     <color name="on_surface">#1A1A1A</color>
     <color name="on_surface_variant">#5F6368</color>
     <color name="toolbar_background">#F5F5F5</color>
+    <!-- Black before Android 8.1, which can only draw light buttons on it (see values-notnight-v27). -->
+    <color name="navigation_bar">#000000</color>
     <color name="dialog_background">#FFFFFF</color>
-
-    <!-- Note editor body: only the toolbar/header is tinted to the note's color now, the rest
-         of the editor (text fields, checklist) stays fixed black with light text in both themes. -->
-    <color name="note_editor_body_background">#000000</color>
-    <color name="note_editor_body_text">#F5F5F5</color>
-    <color name="note_editor_body_hint">#80F5F5F5</color>
-    <!-- Checklist row separator: a flat gray, not alpha-blended, since the body background is
-         always black (see above); a faint alpha-over-black divider was invisible in practice. -->
-    <color name="checklist_item_divider">#4D4D4D</color>
 
     <!-- Daily reminder notification's small-icon tint (NotificationCompat.Builder.setColor): the
          status bar itself always renders the icon as a flat silhouette regardless of this, but
@@ -43,8 +42,6 @@
 
     <!-- Calendar reminder dot, same hue in both themes (matches the reference screenshots). -->
     <color name="calendar_dot">#F2D43B</color>
-    <!-- Day-notes dialog's round "mark done" toggle (imagens/imagem2.jpg's lime-green circles). -->
-    <color name="note_toggle_pending">#8BC34A</color>
     <!-- Thin grid lines between day cells, subtle enough not to compete with the dots/numbers. -->
     <color name="calendar_grid_line">#1F000000</color>
     <!-- Faint day-number color for weekends (Saturday red, Sunday blue): soft/pale shades so
@@ -56,9 +53,9 @@
     <!-- Day-number tint marking a Brazilian national holiday (see BrazilianHolidays), distinct
          from the weekend red/blue tints above. -->
     <color name="calendar_holiday_number">#43A047</color>
-    <!-- Day-notes dialog: a task's title text, when it's still open after the day it was due on
-         has already passed (see DayNotesDialog's isOverdue). Same red as calendar_saturday_number
-         above, per user request, rather than its own separate shade. -->
+
+    <!-- Day panel: title of a task still open after its day passed. Same red as
+         calendar_saturday_number above, per user request, rather than its own separate shade. -->
     <color name="task_overdue_text">#E57373</color>
 
     <!-- Home-screen "Today" widget: always dark, independent of system light/dark mode. -->

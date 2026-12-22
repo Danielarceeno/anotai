@@ -142,7 +142,7 @@ app/src/main/java/com/example/notepad/
     ├── DriveSyncActivity.kt                      Google sign-in and sync screen
     ├── LockActivity.kt, LockGuardedActivity.kt   PIN/biometric unlock screen and its guard
     ├── PickedNoteWidgetConfigActivity.kt         picks the note for a 1x1 note widget
-    └── ReminderActivity.kt, DayNotesDialog.kt, AddNoteTypeDialog.kt
+    └── ReminderActivity.kt, DayNotesPanel.kt, BottomNav.kt, AddNoteTypeDialog.kt
 ```
 
 `EVIDENCE.md` documents the reverse-engineering behind the search implementation's *behavior*:

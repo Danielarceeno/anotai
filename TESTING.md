@@ -55,6 +55,8 @@ library).
 | **`data/ChecklistItemEdgeCasesTest`** | Leading/trailing/consecutive blank lines, whitespace-only lines, a line with no recognized prefix (fallback to plain unchecked), mixed prefixed/unprefixed lines, full serialize-then-parse round trip |
 | **`data/ChecklistItemPendingTest`** | `ChecklistItem.withPending`: text left in the "add item" row is saved once, however many times the screen is saved; blank text adds nothing |
 | **`data/AppDatabaseMigrationPolicyTest`** | Every schema version from 7 up to the latest exported one has a migration to the next, and only 1-6 may be wiped -- a version bump without its migration fails here |
+| `ui/DayTitlesTest` | How many note titles fit in a calendar day, leaving room for "+N", down to none in a very short cell |
+| `ui/NoteCardTest` | Which date a note card shows (next occurrence, days overdue) and the card tints |
 
 ## Instrumented tests (`app/src/androidTest/`)
 
@@ -114,6 +116,12 @@ library).
 | `LockGuardedActivityTest` *(extended)* | Plus: touching, typing in and leaving a guarded screen each restart the auto-lock window, and none of them reopens an expired one (driven by `LockState.clockForTesting`, a testability seam) |
 | `NoteEditPropagationTest` | Pinning from the notes list, the calendar dialog's checkboxes and deleting a folder all bump `modifiedDate` in the real DB |
 | `ImportBackupTest` | Importing real JSON into the real DB twice, over a newer/older copy and over a trashed note, including the Drive sync that follows |
+| `BottomNavTest` | Switching tabs marks the right one and never piles screens up: back always lands on the same calendar; a single folder's list shows a back arrow instead of the bar |
+| `DayNotesPanelTest` | The day panel's arrows change the day in place, its summary follows the "done" toggle, and a 30-note day scrolls with the add buttons still on screen |
+| `CalendarDayTitlesTest` | Today's cell lists the notes' titles, pinned first, done ones marked, and never a password-protected note's text (nor in what TalkBack reads) |
+| `NotesListFilterTest` | The folder/kind chips narrow the list, survive rotation and drop the selection; "select all" reaches only what's shown; a locked note's card gives nothing away |
+| `NoteEditorDesignTest` | Done checklist items move under their heading while the saved order stays; only open items can be dragged; pinning from the editor is saved; a locked note offers none of its details |
+| `DesignQuickFixesTest` | The notes list shows its title |
 | **`DatabaseEncryptionAtRestTest`** *(new, Fase 6)* | The real on-disk SQLCipher database file can't be opened or queried by a plain, unencrypted SQLite reader; a note's plaintext title/body never show up as raw bytes in that file (checked after a forced WAL checkpoint); the DB passphrase itself never appears in plain text in its own (`EncryptedSharedPreferences`-backed) prefs file |
 | **`StrictModeMainThreadIOTest`** *(new, Fase 7)* | A normal `CalendarActivity` launch and opening today's day dialog does no disk-write or network I/O on the main thread (`penaltyDeath`, installed on the main thread itself) -- `detectDiskReads()` deliberately left out, see the test's own doc for why |
 | **`SearchFtsAtScaleTest`** *(new, Fase 7)* | With 10k notes in the table: FTS5 search still goes through the `notes_fts` index (not a full scan of the real `notes` table, confirmed via `EXPLAIN QUERY PLAN`) and finds a match well within a generous soft time budget |

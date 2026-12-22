@@ -13,7 +13,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * [NoteColors.isLight]/[NoteColors.pressColor]/[NoteColors.resolveArgb] all take or produce real
+ * [NoteColors.isLight]/[NoteColors.resolveArgb] all take or produce real
  * [android.graphics.Color] ints -- the unit-test `android.jar` stub throws on those, so this has
  * to be instrumented (see `TESTING.md`'s "Known gaps").
  */
@@ -38,24 +38,6 @@ class NoteColorsTest {
     @Test
     fun isLight_isFalseForASaturatedDarkBlue() {
         assertFalse(NoteColors.isLight(Color.rgb(0x2F, 0x72, 0xC5))) // note_color_4
-    }
-
-    @Test
-    fun pressColor_blendsTowardWhite_lighteningTheOriginal() {
-        val original = Color.rgb(0x2F, 0x72, 0xC5)
-        val pressed = NoteColors.pressColor(original)
-
-        assertNotEquals("Press feedback must actually change the color", original, pressed)
-        // Blending toward white can only raise (or hold steady at 255) each channel, never lower it.
-        assertTrue(Color.red(pressed) >= Color.red(original))
-        assertTrue(Color.green(pressed) >= Color.green(original))
-        assertTrue(Color.blue(pressed) >= Color.blue(original))
-    }
-
-    @Test
-    fun pressColor_onWhite_staysWhite() {
-        // Already fully white -- blending further toward white has nowhere left to go.
-        assertEquals(Color.WHITE, NoteColors.pressColor(Color.WHITE))
     }
 
     @Test

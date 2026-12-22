@@ -45,13 +45,10 @@ interface NoteDao {
     @Query("SELECT * FROM notes WHERE activeState = ${Note.TRASHED}")
     suspend fun getTrashedForCleanup(): List<Note>
 
-    /** Backs "select all" in [NoteRepository.getAllIds]: every active note's id, regardless of
+    /** Backs "select all" in [NoteRepository.getAllIds]: every matching note's id, regardless of
      *  which page a [androidx.paging.PagingSource] has actually loaded into the adapter. */
-    @Query("SELECT id FROM notes WHERE activeState = ${Note.ACTIVE}")
-    suspend fun getAllActiveIds(): List<Long>
-
-    @Query("SELECT id FROM notes WHERE activeState = ${Note.ACTIVE} AND folderId = :folderId")
-    suspend fun getActiveIdsInFolder(folderId: Long): List<Long>
+    @RawQuery
+    suspend fun getIdsRaw(query: SupportSQLiteQuery): List<Long>
 
     /** Bumps modifiedDate for the same reason [NoteEdits.stamped] does; trashed notes keep theirs
      *  (never synced, and the trash is sorted by it). */

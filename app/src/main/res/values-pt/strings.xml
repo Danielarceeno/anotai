@@ -22,7 +22,6 @@
     <string name="remove_note_password_confirm">Remover a senha desta nota? Qualquer pessoa que abri-la vai conseguir ler o conteúdo.</string>
     <string name="unlock_note_hint">Digite a senha</string>
     <string name="note_password_wrong">Senha incorreta</string>
-    <string name="editing_label">Editando</string>
     <string name="menu_delete">Excluir</string>
     <string name="more_options">Mais opções</string>
     <string name="add_note">Adicionar nota</string>
@@ -31,7 +30,6 @@
     <string name="menu_calendar">Calendário</string>
     <string name="menu_notes">Notas</string>
     <string name="calendar_title">Anotaí</string>
-    <string name="day_notes_add">Criar</string>
     <string name="mark_done">Marcar como concluída</string>
     <string name="previous_month">Mês anterior</string>
     <string name="next_month">Próximo mês</string>
@@ -42,7 +40,6 @@
     <string name="action_reminder">Lembrete</string>
     <string name="action_remove">Remover</string>
     <string name="action_pin">Fixar no topo</string>
-    <string name="note_repeats">Repete</string>
     <string name="note_pinned">Nota fixada</string>
     <string name="menu_sort">Ordenar</string>
     <string name="sort_recent">Mais recentes</string>
@@ -235,5 +232,52 @@
         <item>Anualmente</item>
         <item>Mensal, mesma semana + dia (ex: 2ª sexta-feira)</item>
         <item>Primeiro dia útil do mês</item>
+    </string-array>
+    <string name="action_unpin">Desafixar</string>
+    <string name="notes_filter_all">Todas</string>
+    <string name="notes_filter_checklists">Listas</string>
+    <string name="notes_filter_dated">Com data</string>
+    <string name="notes_filter_empty">Nenhuma nota neste filtro</string>
+    <string name="notes_section_pinned">Fixadas</string>
+    <string name="notes_section_others">Outras</string>
+    <plurals name="note_overdue_days">
+        <item quantity="one">Atrasada há %1$d dia</item>
+        <item quantity="other">Atrasada há %1$d dias</item>
+    </plurals>
+    <!-- Same order as repetition_options, shortened for a note card. -->
+    <string-array name="repetition_short">
+        <item>Não repete</item>
+        <item>Todo dia</item>
+        <item>Dias úteis</item>
+        <item>Toda semana</item>
+        <item>A cada 2 semanas</item>
+        <item>Todo mês</item>
+        <item>Todo ano</item>
+        <item>Todo mês</item>
+        <item>1º dia útil</item>
+    </string-array>
+    <string name="previous_day">Dia anterior</string>
+    <string name="next_day">Próximo dia</string>
+    <string name="navigate_back">Voltar</string>
+    <string name="day_add_note">Nota</string>
+    <string name="day_add_checklist">Lista</string>
+    <string name="day_empty">Nada para este dia</string>
+    <string name="day_with_name">%1$s, %2$s</string>
+    <plurals name="day_summary">
+        <item quantity="one">%1$d de %2$d concluída</item>
+        <item quantity="other">%1$d de %2$d concluídas</item>
+    </plurals>
+    <string name="checklist_done_heading">Concluídos (%1$d)</string>
+    <string name="note_photo">Foto da nota</string>
+    <!-- Same order as NoteColors.values. -->
+    <string-array name="note_color_names">
+        <item>Vermelho</item>
+        <item>Laranja</item>
+        <item>Amarelo</item>
+        <item>Verde</item>
+        <item>Azul</item>
+        <item>Roxo</item>
+        <item>Preto</item>
+        <item>Cinza</item>
     </string-array>
 </resources>
