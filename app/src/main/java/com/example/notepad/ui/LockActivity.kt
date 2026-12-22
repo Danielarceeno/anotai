@@ -33,6 +33,9 @@ class LockActivity : AppCompatActivity() {
         }
 
         if (SecurityPrefs.isBiometricEnabled(this) && canUseBiometrics()) {
+            // The prompt goes away for good when cancelled, or when the phone's screen turns off.
+            binding.biometricButton.visibility = View.VISIBLE
+            binding.biometricButton.setOnClickListener { showBiometricPrompt() }
             showBiometricPrompt()
         }
     }
@@ -56,8 +59,8 @@ class LockActivity : AppCompatActivity() {
             }
         )
         val info = BiometricPrompt.PromptInfo.Builder()
-            .setTitle(getString(R.string.unlock_title))
-            .setNegativeButtonText(getString(R.string.reminder_cancel))
+            .setTitle(getString(R.string.settings_biometric_title))
+            .setNegativeButtonText(getString(R.string.unlock_use_pin))
             .setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_WEAK)
             .build()
         prompt.authenticate(info)
