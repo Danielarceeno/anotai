@@ -38,7 +38,8 @@ a home-screen widget, launcher shortcuts, and optional Google Drive backup.
   configurable), fixed 1x1 and 2x2 variants, a 2x2 "done today" progress tile, and a 1x1 tile
   pinned to one chosen note -- all kept in sync automatically.
 - **Launcher shortcuts**: long-press the app icon for "New text note" / "New checklist".
-- **Backup**: manual export/import to a local JSON file, or sign in with Google from the
+- **Backup**: manual export/import to a local file (encrypted with a password of your choice, or
+  plain readable JSON), or sign in with Google from the
   dedicated Sync screen and back up to a private, app-scoped folder in Google Drive -- an
   automatic background sync right after creating a note, plus a configurable periodic
   background sync. Every sync merges note by note (the newer edit wins, deletions are carried
@@ -77,7 +78,39 @@ and point it at a keystore — generate one with:
 keytool -genkeypair -v -keystore app/anotai-release.jks -alias anotai -keyalg RSA -keysize 2048 -validity 10000
 ```
 
-Without `keystore.properties`, the release build still succeeds; the APK just isn't signed yet.
+Without `keystore.properties`, the release build still succeeds; the APK
+(`app/build/outputs/apk/release/app-release-unsigned.apk`) just isn't signed yet, and Android
+refuses to install it.
+
+**Updating a phone that already has the app: sign with the same key.** Android only installs an
+update signed with the key of the version already there. With any other key the only way in is
+uninstalling first, which **deletes the notes**. A phone whose app came from `installDebug` or
+Android Studio has the debug key of the computer that built it (`~/.android/debug.keystore`, a
+different one on every computer), so a release meant to update it needs that key, not a new one
+from the command above. In `keystore.properties` that is:
+
+```properties
+# An absolute path works; use forward slashes on Windows too.
+storeFile=C:/Users/<you>/.android/debug.keystore
+storePassword=android
+keyAlias=androiddebugkey
+keyPassword=android
+```
+
+Then, before installing:
+
+1. Export the notes (Settings → Export notes to file) and copy the file off the phone.
+2. Compare the certificates. The SHA-256 of the new APK must be the one of the app on the phone
+   (for the debug key, the one `./gradlew signingReport` shows):
+   ```bash
+   apksigner verify --print-certs app/build/outputs/apk/release/app-release.apk
+   ```
+3. Install over the existing app with `adb install -r app-release.apk`. If it fails with
+   `INSTALL_FAILED_UPDATE_INCOMPATIBLE`, the key is a different one: stop, and don't uninstall.
+
+Keep a safe copy of whichever key you use, outside the repository: without it, that phone can never
+be updated again without losing what's in the app. Google sign-in is tied to the key too, so a
+release signed with a new one needs its own SHA-1 registered (see below).
 
 ### Google Drive backup (optional)
 
@@ -125,7 +158,8 @@ app/src/main/java/com/example/notepad/
 │   ├── DailyReminderReceiver.kt, SnoozeReceiver.kt, BootReceiver.kt
 ├── security/
 │   ├── SecurityPrefs.kt                          PIN hash, biometric flag, auto-lock state
-│   └── PasswordHasher.kt                         salted PBKDF2, shared by PIN and note passwords
+│   ├── PasswordHasher.kt                         salted PBKDF2, shared by PIN and note passwords
+│   └── EncryptedFile.kt                          format of the password-protected export
 ├── widget/
 │   ├── TodayNotesWidgetProvider.kt, TodayNotesRemoteViewsService.kt  resizable "today" list
 │   ├── TodayNotes1x1/2x2/SummaryWidgetProvider.kt                    fixed-size variants
@@ -176,6 +210,11 @@ is unchanged.
   the per-install passphrase lives in Keystore-backed `EncryptedSharedPreferences`, and an
   existing plaintext database from before this was added is migrated to an encrypted one
   automatically on first launch after updating.
+- A manual export can be protected with a password: AES-256-GCM with a PBKDF2-HMAC-SHA256 key
+  (600,000 iterations, random salt), checked for damage chunk by chunk on import; the format is
+  described in `EncryptedFile`. A forgotten password can't be recovered. Without a password, the
+  file is readable by anyone, including the text of notes that have their own password. The Google
+  Drive backup is not encrypted this way.
 - The PIN lock re-locks the app after a configurable period of inactivity (Settings → Auto-lock,
   default 5 minutes), not only when the process is killed.
 - The main notes list is paged from Room (`NoteRepository.observeAllPaged` / `PagedNoteAdapter`)
