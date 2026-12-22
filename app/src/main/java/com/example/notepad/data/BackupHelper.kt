@@ -295,7 +295,7 @@ object BackupHelper {
 
     private fun decrypted(input: InputStream, password: String?): InputStream = when {
         !EncryptedFile.isEncrypted(input) -> input
-        password == null -> throw EncryptedFile.WrongPasswordException()
+        password.isNullOrEmpty() -> throw EncryptedFile.WrongPasswordException()
         else -> EncryptedFile.decrypt(input, password)
     }
 

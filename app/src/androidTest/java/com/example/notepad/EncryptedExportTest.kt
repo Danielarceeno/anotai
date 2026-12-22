@@ -124,6 +124,8 @@ class EncryptedExportTest {
             PasswordHasher.pbkdf2("coração 123", salt, 1000).toHex(),
             PasswordHasher.pbkdf2WithMac("coração 123", salt, 1000).toHex()
         )
+        // Tapping "Unlock" with nothing typed: just wrong, not a crash.
+        assertFalse(PasswordHasher.matches("", salt, "00"))
     }
 
     private companion object {

@@ -21,6 +21,8 @@ object PasswordHasher {
     /** A 256-bit PBKDF2-HMAC-SHA256 key. Android only ships that algorithm from API 26 on; 24 and
      *  25 get the same result from [pbkdf2WithMac], just slower. */
     fun pbkdf2(secret: String, salt: ByteArray, iterations: Int): ByteArray {
+        // Android's own implementation throws on an empty password instead of hashing it.
+        if (secret.isEmpty()) return pbkdf2WithMac(secret, salt, iterations)
         val factory = try {
             SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256")
         } catch (e: NoSuchAlgorithmException) {

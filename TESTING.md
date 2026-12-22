@@ -131,6 +131,7 @@ library).
 | `NotesListFilterTest` | The folder/kind chips narrow the list, survive rotation and drop the selection; "select all" reaches only what's shown; a locked note's card gives nothing away |
 | `ReminderRearmTest` | The receiver is registered for all four broadcasts; stored days move with the zone without counting as an edit; a backup from another zone keeps its dates |
 | `FolderRenameSyncTest` | A folder rename propagates in place and never beats a newer edit, in either direction |
+| `NoteFormattingComposingTest` | The keyboard's underline under the word being typed isn't saved as formatting; the user's own bold/underline is |
 | `ReminderActionsTest` | The posted notification's real buttons: Done on the named note only, the next one offered, the open day panel follows, an open editor doesn't undo it; snooze survives opening the app |
 | `ShareTextTest` | Sharing to the exported activity: new plain note, other extras ignored, PIN first with the text kept, recreation, nothing to share |
 | `EncryptedExportTest` | Export/import with a password on a real database with folder and photo; a wrong password or damage changes nothing; plain files still work |

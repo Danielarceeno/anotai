@@ -3,6 +3,8 @@ package com.example.notepad
 import androidx.core.app.NotificationManagerCompat
 import androidx.test.platform.app.InstrumentationRegistry
 import com.example.notepad.data.AppDatabase
+import com.example.notepad.data.RemindersCache
+import com.example.notepad.notification.MarkDoneReceiver
 import com.example.notepad.notification.ReminderNotifier
 import com.example.notepad.notification.ReminderPrefs
 import com.example.notepad.security.LockState
@@ -28,6 +30,10 @@ object TestPrereqs {
         ReminderPrefs.setEnabled(context, true)
         ReminderPrefs.setSnoozedUntil(context, 0L)
         AppDatabase.getInstance(context).clearAllTables()
+        // Clearing the tables directly doesn't go through NoteRepository, which would do this: the
+        // previous test's notes would still be served as "what's due" for up to 2 seconds.
+        RemindersCache.invalidate()
+        MarkDoneReceiver.forgetLastTap()
         // The reminder notification is real OS state, not reset by clearing this app's own DB/
         // prefs above -- any test that inserts a note due today and resumes CalendarActivity
         // (its onResume always runs an immediate reminder check) can post one for real, and it

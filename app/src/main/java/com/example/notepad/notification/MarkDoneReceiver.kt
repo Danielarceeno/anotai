@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.SystemClock
+import androidx.annotation.VisibleForTesting
 import com.example.notepad.data.AppDatabase
 import com.example.notepad.data.NoteRepository
 import kotlinx.coroutines.CoroutineScope
@@ -46,6 +47,13 @@ class MarkDoneReceiver : BroadcastReceiver() {
 
         @Volatile private var lastDoneId = -1L
         @Volatile private var lastDoneAt = 0L
+
+        /** Tests run back to back, so one's tap would look like the first half of another's. */
+        @VisibleForTesting
+        fun forgetLastTap() {
+            lastDoneId = -1L
+            lastDoneAt = 0L
+        }
 
         fun intent(context: Context, noteId: Long, dayStart: Long): Intent =
             Intent(context, MarkDoneReceiver::class.java)

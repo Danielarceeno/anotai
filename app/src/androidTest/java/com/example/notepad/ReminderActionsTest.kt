@@ -18,6 +18,7 @@ import com.example.notepad.data.AppDatabase
 import com.example.notepad.data.DayMath
 import com.example.notepad.data.Note
 import com.example.notepad.data.RecurrenceUtils
+import com.example.notepad.data.RemindersCache
 import com.example.notepad.notification.ReminderCheckResult
 import com.example.notepad.notification.ReminderNotifier
 import com.example.notepad.notification.SnoozeReceiver
@@ -55,7 +56,7 @@ class ReminderActionsTest {
     @After
     fun tearDown() = TestPrereqs.resetAppState()
 
-    private fun insert(note: Note): Long = runBlocking { dao.insert(note) }
+    private fun insert(note: Note): Long = runBlocking { dao.insert(note) }.also { RemindersCache.invalidate() }
     private fun stored(id: Long): Note = runBlocking { dao.getById(id)!! }
 
     private fun posted(): Notification? = NotificationManagerCompat.from(context).activeNotifications

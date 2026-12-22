@@ -5,6 +5,7 @@ import android.graphics.Typeface
 import android.text.Html
 import android.text.Spannable
 import android.text.SpannableStringBuilder
+import android.text.Spanned
 import android.text.style.StyleSpan
 import android.text.style.UnderlineSpan
 import android.widget.EditText
@@ -32,9 +33,14 @@ object NoteFormatting {
 
     /** [editText]'s current content, encoded for [com.example.notepad.data.Note.body] -- HTML (and
      *  `true`) only if some bold/italic/underline span is actually present, otherwise the same
-     *  plain string this always saved as before formatting existed. */
+     *  plain string this always saved as before formatting existed. The keyboard's own underline
+     *  under the word still being typed is not formatting: leaving the screen in the middle of a
+     *  word used to save that word underlined, and the note as HTML. */
     fun save(editText: EditText): Pair<String, Boolean> {
-        val editable = editText.text
+        val editable = SpannableStringBuilder(editText.text)
+        editable.getSpans(0, editable.length, Any::class.java)
+            .filter { editable.getSpanFlags(it) and Spanned.SPAN_COMPOSING != 0 }
+            .forEach(editable::removeSpan)
         val hasFormatting = editable.getSpans(0, editable.length, Any::class.java)
             .any { it is StyleSpan || it is UnderlineSpan }
         return if (hasFormatting) {
