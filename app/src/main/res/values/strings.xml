@@ -202,7 +202,22 @@
     <string name="unlock_wrong_pin">Wrong PIN</string>
     <string name="export_success">Notes exported</string>
     <string name="export_failed">Export failed</string>
-    <string name="import_failed">Import failed: not a valid backup file</string>
+    <string name="import_failed">Import failed: the file is damaged or isn\'t a backup. Nothing was changed.</string>
+    <string name="export_password_title">Export notes</string>
+    <string name="export_password_message">With a password, only someone who knows it can open the file. Without one, anyone who has the file can read all your notes, including the text of password-protected ones.</string>
+    <string name="export_password_forget_warning">A forgotten password can\'t be recovered: without it, nobody can open the file, not even you.</string>
+    <string name="export_password_hint">Password (8+ characters)</string>
+    <string name="confirm_export_password_hint">Repeat password</string>
+    <string name="export_password_too_short">Password must be at least 8 characters</string>
+    <string name="export_password_mismatch">Passwords don\'t match</string>
+    <string name="export_with_password">Export with password</string>
+    <string name="export_without_password">Export without password</string>
+    <string name="export_encrypting">Protecting the file…</string>
+    <string name="import_password_title">Password-protected file</string>
+    <string name="import_password_hint">Password chosen on export</string>
+    <string name="import_action">Import</string>
+    <string name="import_opening">Opening the file…</string>
+    <string name="import_wrong_password">Wrong password, or the file is damaged. Nothing was imported.</string>
 
     <plurals name="selected_count">
         <item quantity="one">%1$d selected</item>

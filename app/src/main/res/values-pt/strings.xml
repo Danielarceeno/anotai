@@ -202,7 +202,22 @@
     <string name="unlock_wrong_pin">PIN incorreto</string>
     <string name="export_success">Notas exportadas</string>
     <string name="export_failed">Falha ao exportar</string>
-    <string name="import_failed">Falha ao importar: arquivo de backup inválido</string>
+    <string name="import_failed">Falha ao importar: o arquivo está danificado ou não é um backup. Nada foi alterado.</string>
+    <string name="export_password_title">Exportar notas</string>
+    <string name="export_password_message">Com senha, só quem souber a senha consegue abrir o arquivo. Sem senha, qualquer pessoa com o arquivo pode ler todas as suas notas, inclusive o texto das notas protegidas por senha.</string>
+    <string name="export_password_forget_warning">Não é possível recuperar uma senha esquecida: sem ela, ninguém consegue abrir o arquivo, nem você.</string>
+    <string name="export_password_hint">Senha (8 ou mais caracteres)</string>
+    <string name="confirm_export_password_hint">Repita a senha</string>
+    <string name="export_password_too_short">A senha precisa ter pelo menos 8 caracteres</string>
+    <string name="export_password_mismatch">As senhas não coincidem</string>
+    <string name="export_with_password">Exportar com senha</string>
+    <string name="export_without_password">Exportar sem senha</string>
+    <string name="export_encrypting">Protegendo o arquivo…</string>
+    <string name="import_password_title">Arquivo protegido por senha</string>
+    <string name="import_password_hint">Senha escolhida ao exportar</string>
+    <string name="import_action">Importar</string>
+    <string name="import_opening">Abrindo o arquivo…</string>
+    <string name="import_wrong_password">Senha incorreta ou arquivo danificado. Nada foi importado.</string>
 
     <plurals name="selected_count">
         <item quantity="one">%1$d selecionada</item>

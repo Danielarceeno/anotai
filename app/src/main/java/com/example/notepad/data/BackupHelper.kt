@@ -6,7 +6,10 @@ import android.util.Base64
 import android.util.Base64OutputStream
 import android.util.JsonReader
 import android.util.JsonToken
+import com.example.notepad.security.EncryptedFile
 import java.io.File
+import java.io.IOException
+import java.io.InputStream
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
@@ -190,11 +193,14 @@ object BackupHelper {
         BackupData(parsed.map { it.first }, tombstones, parsed.associate { (note, refs) -> note.uuid to refs })
 
     /** Same format as [toJson] plus each photo's contents, written straight to the file one note
-     *  at a time: all of them together as one string could exhaust the app's memory. */
-    suspend fun export(context: Context, uri: Uri, notes: List<Note>) = withContext(Dispatchers.IO) {
+     *  at a time: all of them together as one string could exhaust the app's memory. With a
+     *  [password], the file is encrypted (see [EncryptedFile]); without one, anyone can read it. */
+    suspend fun export(context: Context, uri: Uri, notes: List<Note>, password: String? = null) = withContext(Dispatchers.IO) {
         val folderNames = AppDatabase.getInstance(context).folderDao().getAll().associate { it.id to it.name }
-        context.contentResolver.openOutputStream(uri)?.use { stream ->
-            val out = stream.buffered()
+        // "t": some providers otherwise keep the end of a longer file this one replaces.
+        val file = context.contentResolver.openOutputStream(uri, "wt") ?: throw IOException("Could not open the file")
+        file.use { stream ->
+            val out = if (password == null) stream.buffered() else EncryptedFile.encrypt(stream.buffered(), password)
             fun write(text: String) = out.write(text.toByteArray())
             write("[")
             notes.forEachIndexed { i, note ->
@@ -213,21 +219,24 @@ object BackupHelper {
                 }
             }
             write("\n]")
-            out.flush()
+            out.close()
         }
-        Unit
     }
 
     /** Returns null if [uri] isn't a file [export] (any version of it) or the Drive backup could
-     *  have produced. The returned notes are ready to store: folders exist and photos are already
-     *  on disk. */
-    suspend fun import(context: Context, uri: Uri): List<Note>? = withContext(Dispatchers.IO) {
+     *  have produced, or if it's damaged. The returned notes are ready to store: folders exist and
+     *  photos are already on disk.
+     *  @throws EncryptedFile.WrongPasswordException if the file is encrypted and [password] is
+     *  missing or doesn't open it. Nothing has been changed then either. */
+    suspend fun import(context: Context, uri: Uri, password: String? = null): List<Note>? = withContext(Dispatchers.IO) {
         val noteDao = AppDatabase.getInstance(context).noteDao()
         val writtenPhotos = mutableListOf<File>()
         try {
             val parsed = mutableListOf<Pair<Note, PortableRefs>>()
-            val input = context.contentResolver.openInputStream(uri) ?: return@withContext null
-            JsonReader(input.bufferedReader()).use { reader ->
+            val file = context.contentResolver.openInputStream(uri) ?: return@withContext null
+            file.use {
+                val content = decrypted(file.buffered(), password)
+                val reader = JsonReader(content.bufferedReader())
                 for ((i, obj) in noteObjects(reader).withIndex()) {
                     val note = noteFromJson(obj, i)
                     val refs = refsFromJson(obj)
@@ -244,6 +253,9 @@ object BackupHelper {
                         writtenPhotos.add(dest)
                     }
                 }
+                // An encrypted file is only known to be complete once read to its very end.
+                val rest = ByteArray(8192)
+                while (content.read(rest) != -1) Unit
             }
             // Only once the whole file has proved readable, so a bad one leaves no folders behind.
             parsed.map { (note, refs) ->
@@ -256,9 +268,15 @@ object BackupHelper {
             }
         } catch (e: Exception) {
             writtenPhotos.forEach { it.delete() }
-            if (e is CancellationException) throw e
+            if (e is CancellationException || e is EncryptedFile.WrongPasswordException) throw e
             null
         }
+    }
+
+    private fun decrypted(input: InputStream, password: String?): InputStream = when {
+        !EncryptedFile.isEncrypted(input) -> input
+        password == null -> throw EncryptedFile.WrongPasswordException()
+        else -> EncryptedFile.decrypt(input, password)
     }
 
     /** This device already has the same or a newer version of [note], so its folder and photo

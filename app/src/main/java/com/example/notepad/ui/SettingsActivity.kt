@@ -6,19 +6,27 @@ import android.os.Bundle
 import android.view.View
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.viewModels
+import androidx.annotation.VisibleForTesting
 import androidx.appcompat.app.AlertDialog
 import androidx.biometric.BiometricManager
+import androidx.lifecycle.ViewModel
 import androidx.lifecycle.lifecycleScope
 import androidx.test.espresso.idling.CountingIdlingResource
+import com.example.notepad.NotepadApplication
 import com.example.notepad.R
 import com.example.notepad.data.AppDatabase
 import com.example.notepad.data.BackupHelper
+import com.example.notepad.data.Note
 import com.example.notepad.data.NoteRepository
 import com.example.notepad.data.drive.DriveBackupHelper
 import com.example.notepad.databinding.ActivitySettingsBinding
 import com.example.notepad.databinding.DialogConfirmPinBinding
+import com.example.notepad.databinding.DialogExportPasswordBinding
+import com.example.notepad.databinding.DialogImportPasswordBinding
 import com.example.notepad.databinding.DialogSetPinBinding
 import com.example.notepad.notification.ReminderPrefs
+import com.example.notepad.security.EncryptedFile
 import com.example.notepad.security.SecurityPrefs
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -31,11 +39,32 @@ class SettingsActivity : LockGuardedActivity() {
     private lateinit var repository: NoteRepository
 
     private val exportLauncher = registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
-        uri?.let { exportTo(it) }
+        uri?.let { exportTo(it, password = null) }
     }
+    private val encryptedExportLauncher =
+        registerForActivityResult(ActivityResultContracts.CreateDocument(ENCRYPTED_MIME_TYPE)) { uri ->
+            val password = pendingExport.password
+            pendingExport.password = null
+            when {
+                uri == null -> Unit
+                password != null -> exportTo(uri, password)
+                // The system closed the app while the file was being picked. Never fall back to
+                // an unprotected file: ask again.
+                else -> showExportPasswordDialog(uri)
+            }
+        }
     private val importLauncher = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         uri?.let { importFrom(it) }
     }
+
+    /** Keeps the password while the system's file picker is on top, across a rotation. Only in
+     *  memory: saved instance state would hand it to the system. */
+    class PendingExport : ViewModel() {
+        var password: String? = null
+    }
+
+    private val pendingExport: PendingExport by viewModels()
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         if (redirectToLockScreenIfLocked()) return
@@ -80,8 +109,8 @@ class SettingsActivity : LockGuardedActivity() {
         updateWidgetRangeText()
         binding.widgetRangeRow.setOnClickListener { showWidgetRangePicker() }
 
-        binding.exportRow.setOnClickListener { exportLauncher.launch("notepad-backup.json") }
-        binding.importRow.setOnClickListener { importLauncher.launch(arrayOf("application/json", "text/*")) }
+        binding.exportRow.setOnClickListener { showExportPasswordDialog() }
+        binding.importRow.setOnClickListener { importLauncher.launch(arrayOf("application/json", "text/*", ENCRYPTED_MIME_TYPE)) }
 
         updateDriveRow()
         binding.driveBackupRow.setOnClickListener { startActivity(Intent(this, DriveSyncActivity::class.java)) }
@@ -192,33 +221,133 @@ class SettingsActivity : LockGuardedActivity() {
             .show()
     }
 
-    private fun exportTo(uri: Uri) {
+    /** Offers a password before the file is picked, or for [uri] if it already has been. */
+    private fun showExportPasswordDialog(uri: Uri? = null) {
+        val dialogBinding = DialogExportPasswordBinding.inflate(layoutInflater)
+        val dialog = AlertDialog.Builder(this)
+            .setTitle(R.string.export_password_title)
+            .setView(dialogBinding.root)
+            .setPositiveButton(R.string.export_with_password, null)
+            .setNegativeButton(R.string.reminder_cancel, null)
+            .apply {
+                if (uri == null) {
+                    setNeutralButton(R.string.export_without_password) { _, _ -> exportLauncher.launch("notepad-backup.json") }
+                }
+            }
+            .create()
+
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val password = dialogBinding.exportPasswordInput.text.toString()
+                val error = when {
+                    password.length < MIN_EXPORT_PASSWORD_LENGTH -> R.string.export_password_too_short
+                    password != dialogBinding.confirmExportPasswordInput.text.toString() -> R.string.export_password_mismatch
+                    else -> null
+                }
+                if (error != null) {
+                    dialogBinding.exportPasswordErrorView.setText(error)
+                    dialogBinding.exportPasswordErrorView.visibility = View.VISIBLE
+                    return@setOnClickListener
+                }
+                dialog.dismiss()
+                if (uri != null) {
+                    exportTo(uri, password)
+                } else {
+                    pendingExport.password = password
+                    encryptedExportLauncher.launch("notepad-backup.anotai")
+                }
+            }
+        }
+        dialog.show()
+    }
+
+    /** Not in [lifecycleScope]: rotating the screen must not leave a half-written backup. */
+    private fun exportTo(uri: Uri, password: String?) {
+        val context = applicationContext
+        val repository = repository
+        if (password != null) Toast.makeText(context, R.string.export_encrypting, Toast.LENGTH_SHORT).show()
+        NotepadApplication.applicationScope.launch(Dispatchers.Main) {
+            val message = try {
+                BackupHelper.export(context, uri, repository.getAllForExport(), password)
+                R.string.export_success
+            } catch (e: Exception) {
+                R.string.export_failed
+            }
+            Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    @VisibleForTesting
+    internal fun importFrom(uri: Uri) {
+        importIdlingResource.increment()
         lifecycleScope.launch {
             try {
-                BackupHelper.export(applicationContext, uri, repository.getAllForExport())
-                Toast.makeText(this@SettingsActivity, R.string.export_success, Toast.LENGTH_SHORT).show()
-            } catch (e: Exception) {
-                Toast.makeText(this@SettingsActivity, R.string.export_failed, Toast.LENGTH_SHORT).show()
+                importNotes(BackupHelper.import(applicationContext, uri))
+            } catch (e: EncryptedFile.WrongPasswordException) {
+                showImportPasswordDialog(uri)
+            } finally {
+                importIdlingResource.decrement()
             }
         }
     }
 
-    private fun importFrom(uri: Uri) {
-        lifecycleScope.launch {
-            val notes = BackupHelper.import(applicationContext, uri)
-            if (notes == null) {
-                Toast.makeText(this@SettingsActivity, R.string.import_failed, Toast.LENGTH_SHORT).show()
-                return@launch
+    /** Stays open on a wrong password. While the file is being read there is no way out of it, so
+     *  that "cancel" never comes too late. */
+    private fun showImportPasswordDialog(uri: Uri) {
+        val dialogBinding = DialogImportPasswordBinding.inflate(layoutInflater)
+        val dialog = AlertDialog.Builder(this)
+            .setTitle(R.string.import_password_title)
+            .setView(dialogBinding.root)
+            .setPositiveButton(R.string.import_action, null)
+            .setNegativeButton(R.string.reminder_cancel, null)
+            .create()
+
+        dialog.setOnShowListener {
+            val importButton = dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+            val cancelButton = dialog.getButton(AlertDialog.BUTTON_NEGATIVE)
+            fun setWorking(working: Boolean) {
+                importButton.isEnabled = !working
+                cancelButton.isEnabled = !working
+                dialog.setCancelable(!working)
+                dialogBinding.importPasswordInput.isEnabled = !working
+                dialogBinding.importProgress.visibility = if (working) View.VISIBLE else View.GONE
             }
-            val saved = repository.importNotes(notes)
-            saved.forEach { com.example.notepad.notification.NoteReminderScheduler.schedule(applicationContext, it) }
-            val message = if (saved.isEmpty()) {
-                getString(R.string.import_nothing_new)
-            } else {
-                resources.getQuantityString(R.plurals.import_success, saved.size, saved.size)
+            importButton.setOnClickListener {
+                dialogBinding.importPasswordErrorView.visibility = View.GONE
+                setWorking(true)
+                importIdlingResource.increment()
+                lifecycleScope.launch {
+                    try {
+                        val password = dialogBinding.importPasswordInput.text.toString()
+                        val notes = BackupHelper.import(applicationContext, uri, password)
+                        dialog.dismiss()
+                        importNotes(notes)
+                    } catch (e: EncryptedFile.WrongPasswordException) {
+                        setWorking(false)
+                        dialogBinding.importPasswordErrorView.visibility = View.VISIBLE
+                    } finally {
+                        importIdlingResource.decrement()
+                    }
+                }
             }
-            Toast.makeText(this@SettingsActivity, message, Toast.LENGTH_SHORT).show()
         }
+        dialog.show()
+    }
+
+    /** [notes] as returned by [BackupHelper.import]. */
+    private suspend fun importNotes(notes: List<Note>?) {
+        if (notes == null) {
+            Toast.makeText(this, R.string.import_failed, Toast.LENGTH_LONG).show()
+            return
+        }
+        val saved = repository.importNotes(notes)
+        saved.forEach { com.example.notepad.notification.NoteReminderScheduler.schedule(applicationContext, it) }
+        val message = if (saved.isEmpty()) {
+            getString(R.string.import_nothing_new)
+        } else {
+            resources.getQuantityString(R.plurals.import_success, saved.size, saved.size)
+        }
+        Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
     }
 
     private fun updateWidgetRangeText() {
@@ -336,6 +465,13 @@ class SettingsActivity : LockGuardedActivity() {
     }
 
     companion object {
+        /** What the system reports for a file type it doesn't know, like the encrypted export. */
+        private const val ENCRYPTED_MIME_TYPE = "application/octet-stream"
+        private const val MIN_EXPORT_PASSWORD_LENGTH = 8
+
+        /** Same purpose as [pinCheckIdlingResource], for reading an import file. */
+        val importIdlingResource = CountingIdlingResource("SettingsActivity.import")
+
         /** Testability seam for [showConfirmPinDialog]'s off-main-thread check; no effect unless
          *  a test registers it -- see [NoteEditorActivity.unlockIdlingResource]. */
         val pinCheckIdlingResource = CountingIdlingResource("SettingsActivity.pinCheck")
