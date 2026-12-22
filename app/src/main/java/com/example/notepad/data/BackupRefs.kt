@@ -48,6 +48,44 @@ object BackupRefs {
         else -> folders.firstOrNull { it.name == folderName }?.id
     }
 
+    /** [here]: this device's folders (by id) that another device renamed, and to what. [there]: old
+     *  name -> new name of folders renamed on this device that the backup doesn't know of yet. */
+    data class FolderRenames(val here: Map<Long, String>, val there: Map<String, String>)
+
+    /** A rename moves its notes' dates by 1 ms ([FolderDao.rename]), which a real edit practically
+     *  never does. This leaves room for a few renames between two syncs. */
+    private const val MAX_RENAME_STEP = 100L
+
+    /**
+     * Tells a renamed folder apart from notes that were moved to another one, by comparing the two
+     * copies of the same note. Without this the notes would still arrive under the new name, but
+     * the old folder would stay behind, empty or holding whatever was edited in the meantime.
+     */
+    fun folderRenames(
+        local: List<Note>,
+        remote: List<Note>,
+        refs: Map<String, PortableRefs>,
+        folders: List<Folder>
+    ): FolderRenames {
+        val here = mutableMapOf<Long, String>()
+        val there = mutableMapOf<String, String>()
+        val names = folders.mapTo(mutableSetOf()) { it.name }
+        val foldersById = folders.associateBy { it.id }
+        val localByUuid = local.associateBy { it.uuid }
+        for (remoteNote in remote) {
+            val localNote = localByUuid[remoteNote.uuid] ?: continue
+            val folder = foldersById[localNote.folderId] ?: continue
+            val remoteName = refs[remoteNote.uuid]?.folderName
+            if (remoteName.isNullOrBlank() || remoteName == folder.name || remoteName in names) continue
+            when (remoteNote.modifiedDate - localNote.modifiedDate) {
+                in 1..MAX_RENAME_STEP ->
+                    if (folder.id !in here && remoteName !in here.values) here[folder.id] = remoteName
+                in -MAX_RENAME_STEP..-1 -> if (remoteName !in there) there[remoteName] = folder.name
+            }
+        }
+        return FolderRenames(here, there)
+    }
+
     /** Writes through a temporary file, so [dest] either exists complete or not at all. */
     fun writePhoto(dest: File, write: (OutputStream) -> Unit) {
         dest.parentFile?.mkdirs()

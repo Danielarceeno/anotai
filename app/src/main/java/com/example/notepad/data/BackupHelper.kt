@@ -145,6 +145,20 @@ object BackupHelper {
             )
         }
 
+    /** Applies folder renames made on another device, and returns [remote]'s refs with the ones made
+     *  on this device applied -- see [BackupRefs.folderRenames]. To be called before [localize]. */
+    suspend fun matchRenamedFolders(context: Context, local: List<Note>, remote: BackupData): Map<String, PortableRefs> =
+        withContext(Dispatchers.IO) {
+            val folderDao = AppDatabase.getInstance(context).folderDao()
+            folderMutex.withLock {
+                val folders = folderDao.getAll()
+                val renames = BackupRefs.folderRenames(local, remote.notes, remote.refs, folders)
+                // Not FolderDao.rename: the notes' dates already come from the other device.
+                folders.forEach { folder -> renames.here[folder.id]?.let { folderDao.update(folder.copy(name = it)) } }
+                remote.refs.mapValues { (_, refs) -> refs.copy(folderName = renames.there[refs.folderName] ?: refs.folderName) }
+            }
+        }
+
     /** Same note fields as [toJson], plus each device's deletion tombstones (uuid ->
      *  [NoteTombstone.deletedAt]) -- used only for the Google Drive backup file (see
      *  [com.example.notepad.data.drive.DriveBackupHelper]), so a note deleted on one device can

@@ -282,7 +282,8 @@ object DriveBackupHelper {
                 // the same merge trashed, so it under-reported -- or went negative -- whenever a
                 // sync both brought notes in and applied another device's deletions.
                 addedCount = result.notes.count { it.id == 0L }
-                applyMergeResult(context, repository, local, result, remoteData.refs)
+                val refs = BackupHelper.matchRenamedFolders(context, local, remoteData)
+                applyMergeResult(context, repository, local, result, refs)
             } else {
                 local
             }
