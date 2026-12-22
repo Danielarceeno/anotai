@@ -87,9 +87,11 @@ class NoteRepository(
      *  only returns active notes, so without a tombstone a just-trashed note's uuid looks
      *  exactly like a brand new note only Drive has. */
     suspend fun delete(id: Long) {
-        val uuid = dao.getById(id)?.uuid
+        val note = dao.getById(id)
         dao.delete(id)
-        if (uuid != null) tombstoneDao.insert(NoteTombstone(uuid, System.currentTimeMillis()))
+        if (note != null) {
+            tombstoneDao.insert(NoteTombstone(note.uuid, deletionDate(note.modifiedDate, System.currentTimeMillis())))
+        }
         RemindersCache.invalidate()
         TodayNotesWidgetProvider.notifyNotesChanged(appContext)
     }
@@ -113,6 +115,8 @@ class NoteRepository(
     suspend fun getTombstones(): Map<String, Long> =
         tombstoneDao.getAll().associate { it.uuid to it.deletedAt }
 
+    suspend fun getDeletedAt(uuid: String): Long? = tombstoneDao.getDeletedAt(uuid)
+
     /** Unions this device's own tombstones with a remote backup's (the newer [NoteTombstone
      *  .deletedAt] wins per uuid), persists the result locally, and returns it for
      *  [com.example.notepad.data.drive.DriveBackupHelper.mergeByUuid] to use. Without persisting
@@ -121,9 +125,7 @@ class NoteRepository(
      *  rejecting that uuid on every future merge, not just this one. */
     suspend fun mergeTombstones(remote: Map<String, Long>): Map<String, Long> {
         val local = getTombstones()
-        val merged = (local.keys + remote.keys).associateWith { uuid ->
-            maxOf(local[uuid] ?: 0L, remote[uuid] ?: 0L)
-        }
+        val merged = unionTombstones(local, remote)
         // Only the ones that are actually new or newer than what's already stored: this runs on
         // every sync, and the tombstone table only ever grows, so rewriting every row each time
         // was one redundant write transaction per tombstone, forever.
@@ -200,6 +202,14 @@ class NoteRepository(
     }
 
     companion object {
+        /** When a note counts as deleted: never before its own last edit, which can lie ahead of
+         *  [now] if it was made on a device whose clock runs ahead. The copy still in Drive would
+         *  otherwise look like an edit made after the deletion, and the note would come back. */
+        fun deletionDate(modifiedDate: Long, now: Long): Long = maxOf(now, modifiedDate)
+
+        fun unionTombstones(local: Map<String, Long>, remote: Map<String, Long>): Map<String, Long> =
+            (local.keys + remote.keys).associateWith { uuid -> maxOf(local[uuid] ?: 0L, remote[uuid] ?: 0L) }
+
         /** A restored note's new [Note.modifiedDate]: strictly after its deletion, which is what
          *  makes it win over copies of the tombstone. Not simply [now], because [deletedAt] may
          *  come from a device whose clock is ahead, or be this very millisecond (a quick undo). */

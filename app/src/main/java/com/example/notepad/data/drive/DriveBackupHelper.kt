@@ -45,7 +45,7 @@ import java.util.concurrent.TimeUnit
  * certificate to exist in Google Cloud Console with the Drive API enabled; without that, sign-in
  * will fail with a developer-facing error (not something end users can fix on their own).
  *
- * One JSON file, same format as the manual export in [BackupHelper]. SettingsActivity's "back up
+ * One JSON file, same format as the manual export without a password in [BackupHelper]. SettingsActivity's "back up
  * now" / "restore backup" flows both call [mergeByUuid] against whatever's currently in Drive
  * before writing anything, so two devices that each added different notes since the last sync
  * both end up with the union instead of one silently overwriting the other.
@@ -137,7 +137,10 @@ object DriveBackupHelper {
      * the merge, it doesn't touch the database.
      */
     fun mergeByUuid(local: List<Note>, remote: List<Note>, tombstones: Map<String, Long> = emptyMap()): MergeResult {
-        val remoteByUuid = remote.associateBy { it.uuid }
+        // One copy per uuid, the newest: a backup file can hold several of the same note (written
+        // by an app version, or from a database, that had duplicated it), which must neither be
+        // added several times nor hide the latest edit behind an older copy.
+        val remoteByUuid = remote.groupBy { it.uuid }.mapValues { (_, copies) -> copies.maxByOrNull { it.modifiedDate }!! }
         val locallyDeletedIds = mutableListOf<Long>()
         val merged = local.mapNotNull { localNote ->
             val remoteNote = remoteByUuid[localNote.uuid]
@@ -146,8 +149,7 @@ object DriveBackupHelper {
             } else {
                 localNote
             }
-            val deletedAt = tombstones[localNote.uuid]
-            if (deletedAt != null && deletedAt >= winner.modifiedDate) {
+            if (isDeleted(winner, tombstones[localNote.uuid])) {
                 locallyDeletedIds.add(localNote.id)
                 null
             } else {
@@ -158,19 +160,27 @@ object DriveBackupHelper {
         // A remote-only note's `id` is some *other* device's local row id -- meaningless (and
         // potentially collision-prone) here, so it's reset to 0 like any other not-yet-inserted
         // Note, consistent with what a remote-wins match above already does via .copy(id = ...).
-        //
-        // distinctBy uuid: if [remote] itself has more than one entry for the same uuid (e.g. an
-        // older, pre-merge backup file that already had a duplicate note in it), every single one
-        // not yet matched by a local uuid used to pass this filter and get inserted as its own
-        // new note -- restoring onto a device that had neither copy yet duplicated every such
-        // note. The main merge loop above never had this problem since it's keyed one-per-local-
-        // note already; this is the one place a raw pass over [remote] needed the same guarantee.
-        val remoteOnly = remote
+        val remoteOnly = remoteByUuid.values
             .filter { it.uuid !in localUuids }
-            .filterNot { note -> tombstones[note.uuid]?.let { it >= note.modifiedDate } == true }
-            .distinctBy { it.uuid }
+            .filterNot { isDeleted(it, tombstones[it.uuid]) }
             .map { it.copy(id = 0L) }
         return MergeResult(merged + remoteOnly, locallyDeletedIds)
+    }
+
+    internal fun isDeleted(note: Note, deletedAt: Long?) = deletedAt != null && deletedAt >= note.modifiedDate
+
+    /**
+     * What a merged note coming from the remote should become, given this device's row for it
+     * ([current]) and tombstone ([deletedAt]) as they are right before writing. The merge worked
+     * on what was here before the download, which can take seconds: an edit or a deletion the user
+     * made in the meantime must not be overwritten by it. Returns [incoming] to write it,
+     * [current] to leave that alone, or null if the note is deleted.
+     */
+    internal fun resolveBeforeWrite(incoming: Note, current: Note?, deletedAt: Long?): Note? = when {
+        current != null && current.activeState == Note.ACTIVE ->
+            if (current.modifiedDate >= incoming.modifiedDate) current else incoming
+        isDeleted(incoming, deletedAt) -> null
+        else -> incoming
     }
 
     /** [notes] is what the caller should upload/apply as the new merged state; [locallyDeletedIds]
@@ -251,7 +261,7 @@ object DriveBackupHelper {
      * the user is also sitting on the sync screen tapping the button -- could each call [restore]
      * before either has called [backup] with its own result, so both independently decide the
      * same remote-only note needs inserting locally and both call [NoteRepository.insert] for it:
-     * two local rows, same uuid, genuinely duplicated. [mergeByUuid]'s own `distinctBy` only
+     * two local rows, same uuid, genuinely duplicated. [mergeByUuid]'s one copy per uuid only
      * guards against a single read seeing a duplicate *within* one remote file; it can't do
      * anything about two overlapping reads/writes racing each other.
      *
@@ -309,15 +319,13 @@ object DriveBackupHelper {
         refs: Map<String, PortableRefs>
     ): List<Note> {
         val localById = local.associateBy { it.id }
-        val applied = result.notes.map { note ->
-            val localNote = localById[note.id]
-            if (note.id != 0L && note == localNote) return@map note
+        val applied = result.notes.mapNotNull { note ->
+            if (note.id != 0L && note == localById[note.id]) return@mapNotNull note
             // [local] is only the active notes. One restored on another device is still a trashed
             // row here: it has to be brought back, not inserted a second time beside it.
-            val existing = localNote ?: repository.getByUuid(note.uuid)
-            if (note.id == 0L && existing != null && existing.activeState == Note.ACTIVE &&
-                existing.modifiedDate >= note.modifiedDate
-            ) return@map existing // restored or added here while this sync was running
+            val existing = if (note.id != 0L) repository.getById(note.id) else repository.getByUuid(note.uuid)
+            val resolved = resolveBeforeWrite(note, existing, repository.getDeletedAt(note.uuid))
+            if (resolved !== note) return@mapNotNull resolved
             val localized = BackupHelper.localize(context, note, refs[note.uuid], existing)
                 .copy(id = existing?.id ?: 0L)
             val saved = if (localized.id == 0L) {
@@ -329,6 +337,9 @@ object DriveBackupHelper {
             saved
         }
         for (id in result.locallyDeletedIds) {
+            val current = repository.getById(id)
+            // Edited since the merge read it, so it's newer than its deletion again.
+            if (current != null && !isDeleted(current, repository.getDeletedAt(current.uuid))) continue
             repository.trashLocally(id)
             NoteReminderScheduler.cancel(context, id)
         }
