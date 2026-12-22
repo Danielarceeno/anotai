@@ -38,7 +38,9 @@ class BrazilianHolidaysTest {
         // Easter Sunday 2026 is April 5.
         assertEquals("Páscoa", BrazilianHolidays.on(dayMillis(2026, Calendar.APRIL, 5))?.name)
         assertEquals("Sexta-feira Santa", BrazilianHolidays.on(dayMillis(2026, Calendar.APRIL, 3))?.name)
+        assertEquals("Segunda de Carnaval", BrazilianHolidays.on(dayMillis(2026, Calendar.FEBRUARY, 16))?.name)
         assertEquals("Carnaval", BrazilianHolidays.on(dayMillis(2026, Calendar.FEBRUARY, 17))?.name)
+        assertEquals("Quarta-feira de Cinzas", BrazilianHolidays.on(dayMillis(2026, Calendar.FEBRUARY, 18))?.name)
         assertEquals("Corpus Christi", BrazilianHolidays.on(dayMillis(2026, Calendar.JUNE, 4))?.name)
     }
 
@@ -97,7 +99,8 @@ class BrazilianHolidaysTest {
             ),
             byKind[Holiday.Kind.NATIONAL]
         )
-        assertEquals(listOf("Carnaval", "Corpus Christi"), byKind[Holiday.Kind.OPTIONAL])
+        assertEquals(listOf("Segunda de Carnaval", "Carnaval", "Corpus Christi"), byKind[Holiday.Kind.OPTIONAL])
+        assertEquals(listOf("Quarta-feira de Cinzas"), byKind[Holiday.Kind.OPTIONAL_UNTIL_14H])
         assertEquals(listOf("Páscoa"), byKind[Holiday.Kind.OBSERVANCE])
     }
 

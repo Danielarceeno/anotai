@@ -288,6 +288,7 @@
     <string name="day_empty">Nothing for this day</string>
     <string name="day_with_name">%1$s, %2$s</string>
     <string name="holiday_optional">%1$s (optional day off)</string>
+    <string name="holiday_optional_until_14h">%1$s (optional day off until 2 pm)</string>
     <string name="holiday_observance">%1$s (observance)</string>
     <plurals name="day_summary">
         <item quantity="one">%1$d of %2$d done</item>

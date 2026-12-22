@@ -10,6 +10,8 @@ data class Holiday(val name: String, val shortName: String, val kind: Kind) {
         NATIONAL,
         /** "Ponto facultativo": commonly taken off, but no federal law makes it a holiday. */
         OPTIONAL,
+        /** The same, but only for the morning: work resumes at 14:00. */
+        OPTIONAL_UNTIL_14H,
         /** A date worth showing that isn't a day off in itself. */
         OBSERVANCE
     }
@@ -24,8 +26,8 @@ data class Holiday(val name: String, val shortName: String, val kind: Kind) {
  *
  * Which ones are [Holiday.Kind.NATIONAL] follows the federal government's yearly list (for 2026,
  * Portaria MGI 11.460/2025), itself based on Leis 662/1949, 6.802/1980, 10.607/2002 and
- * 14.759/2023. That list has Carnaval and Corpus Christi as "ponto facultativo", and doesn't
- * have Easter Sunday at all.
+ * 14.759/2023. That list has Carnaval (Monday to Ash Wednesday) and Corpus Christi as
+ * "ponto facultativo", and doesn't have Easter Sunday at all.
  */
 object BrazilianHolidays {
 
@@ -55,7 +57,9 @@ object BrazilianHolidays {
 
             // Easter and the days around it first: a fixed-date holiday on the same day
             // (Tiradentes on Easter Sunday or Good Friday) is the one that stays.
+            add(easter - 48, "Segunda de Carnaval", "Carnaval", Holiday.Kind.OPTIONAL)
             add(easter - 47, "Carnaval", kind = Holiday.Kind.OPTIONAL)
+            add(easter - 46, "Quarta-feira de Cinzas", "Cinzas", Holiday.Kind.OPTIONAL_UNTIL_14H)
             add(easter - 2, "Sexta-feira Santa", "Sexta Santa")
             add(easter, "Páscoa", kind = Holiday.Kind.OBSERVANCE)
             add(easter + 60, "Corpus Christi", kind = Holiday.Kind.OPTIONAL)

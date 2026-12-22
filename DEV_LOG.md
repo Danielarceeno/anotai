@@ -21,7 +21,7 @@ Five branches developed in parallel and merged:
   app used to undo it. **Share** text into a new note (`ShareReceiverActivity`). The lock screen can
   reopen the fingerprint prompt.
 - **Holidays** show by name in the calendar and the grid redraws on return from Settings. Optional
-  days (Carnaval, Corpus Christi) are labelled.
+  days (Carnaval, Monday to Ash Wednesday, and Corpus Christi) are labelled.
 - **Version 1.1.0 (2)**, shown in Settings. Google Sign-In replaced by AuthorizationClient
   (`DriveAuth`), same OAuth client and scope. Target API 36 with AGP 8.10.1, edge-to-edge.
 

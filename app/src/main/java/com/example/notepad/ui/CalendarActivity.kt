@@ -590,6 +590,7 @@ class CalendarActivity : AppCompatActivity() {
     private fun holidayLabel(holiday: Holiday): String = when (holiday.kind) {
         Holiday.Kind.NATIONAL -> holiday.name
         Holiday.Kind.OPTIONAL -> getString(R.string.holiday_optional, holiday.name)
+        Holiday.Kind.OPTIONAL_UNTIL_14H -> getString(R.string.holiday_optional_until_14h, holiday.name)
         Holiday.Kind.OBSERVANCE -> getString(R.string.holiday_observance, holiday.name)
     }
 
