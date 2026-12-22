@@ -52,6 +52,7 @@ class ReminderActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         binding = ActivityReminderBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        binding.root.fitSystemBars(binding.toolbar)
 
         binding.toolbar.setNavigationOnClickListener { finish() }
 

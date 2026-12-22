@@ -50,10 +50,10 @@ class DayMathTest {
         // lookup for the 17th (a start-of-day value) never found it.
         TimeZone.setDefault(TimeZone.getTimeZone("Europe/Lisbon"))
 
-        assertEquals("Carnaval", BrazilianHolidays.nameFor(dayMillis(2026, Calendar.FEBRUARY, 17)))
-        assertEquals("Sexta-feira Santa", BrazilianHolidays.nameFor(dayMillis(2026, Calendar.APRIL, 3)))
-        assertEquals("Páscoa", BrazilianHolidays.nameFor(dayMillis(2026, Calendar.APRIL, 5)))
-        assertEquals("Corpus Christi", BrazilianHolidays.nameFor(dayMillis(2026, Calendar.JUNE, 4)))
+        assertEquals("Carnaval", BrazilianHolidays.on(dayMillis(2026, Calendar.FEBRUARY, 17))?.name)
+        assertEquals("Sexta-feira Santa", BrazilianHolidays.on(dayMillis(2026, Calendar.APRIL, 3))?.name)
+        assertEquals("Páscoa", BrazilianHolidays.on(dayMillis(2026, Calendar.APRIL, 5))?.name)
+        assertEquals("Corpus Christi", BrazilianHolidays.on(dayMillis(2026, Calendar.JUNE, 4))?.name)
     }
 
     private fun millis(year: Int, month: Int, day: Int, hour: Int, minute: Int): Long =

@@ -32,7 +32,8 @@
             android:name=".ui.SearchActivity"
             android:exported="true"
             android:label="@string/search_title"
-            android:launchMode="singleTop">
+            android:launchMode="singleTop"
+            android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.SEARCH" />
             </intent-filter>
@@ -53,6 +54,18 @@
             android:name=".ui.NoteEditorActivity"
             android:exported="false"
             android:windowSoftInputMode="adjustResize" />
+
+        <!-- "Share" from other apps: hands the text over to the editor, which stays unexported. -->
+        <activity
+            android:name=".ui.ShareReceiverActivity"
+            android:exported="true"
+            android:theme="@android:style/Theme.NoDisplay">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+        </activity>
 
         <activity
             android:name=".ui.CalendarActivity"
@@ -102,7 +115,8 @@
 
         <activity
             android:name=".ui.LockActivity"
-            android:exported="false" />
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize" />
 
         <activity
             android:name=".ui.PickedNoteWidgetConfigActivity"
@@ -126,10 +140,17 @@
             android:exported="false" />
 
         <receiver
+            android:name=".notification.MarkDoneReceiver"
+            android:exported="false" />
+
+        <receiver
             android:name=".notification.BootReceiver"
             android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
             </intent-filter>
         </receiver>
 

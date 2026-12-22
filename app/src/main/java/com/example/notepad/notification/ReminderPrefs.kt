@@ -10,6 +10,7 @@ object ReminderPrefs {
     private const val KEY_HOUR = "hour"
     private const val KEY_MINUTE = "minute"
     private const val KEY_ENABLED = "enabled"
+    private const val KEY_SNOOZED_UNTIL = "snoozed_until"
     private const val DEFAULT_HOUR = 9
     private const val DEFAULT_MINUTE = 0
 
@@ -25,6 +26,15 @@ object ReminderPrefs {
 
     fun setEnabled(context: Context, enabled: Boolean) {
         prefs(context).edit().putBoolean(KEY_ENABLED, enabled).apply()
+    }
+
+    /** When the snoozed notification comes back, or 0. Remembered so that the checks that run in the
+     *  meantime (above all, every time the app is opened) don't bring it back early. */
+    fun getSnoozedUntil(context: Context): Long =
+        prefs(context).getLong(KEY_SNOOZED_UNTIL, 0L)
+
+    fun setSnoozedUntil(context: Context, millis: Long) {
+        prefs(context).edit().putLong(KEY_SNOOZED_UNTIL, millis).apply()
     }
 
     private fun prefs(context: Context) =

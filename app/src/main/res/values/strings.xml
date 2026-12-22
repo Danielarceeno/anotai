@@ -47,7 +47,14 @@
     <string name="sort_title">Title</string>
     <string name="sort_due_date">Due date</string>
     <string name="settings_biometric_title">Unlock with fingerprint</string>
+    <string name="settings_version">Version %1$s (%2$d)</string>
     <string name="snooze_action">Snooze 1h</string>
+    <string name="notification_done">Done</string>
+    <string name="notification_done_first">Done: %1$s</string>
+    <string name="unlock_use_biometric">Use fingerprint</string>
+    <string name="unlock_use_pin">Use PIN</string>
+    <string name="share_nothing_to_save">There\'s no text to save</string>
+    <string name="share_text_shortened">The text was too long, so only the beginning was kept</string>
     <string name="add_photo">Add photo</string>
     <string name="change_photo">Change photo</string>
     <string name="action_share">Share</string>
@@ -183,6 +190,8 @@
     <string name="drive_sync_note_count_label">Notes synced</string>
     <string name="drive_sync_now">Sync</string>
     <string name="drive_sync_never">Never</string>
+    <string name="drive_needs_authorization">Google needs you to sign in again. Your notes won\'t sync until you do.</string>
+    <string name="drive_sign_in_again">Sign in again</string>
     <string name="settings_security_title">Security</string>
     <string name="settings_pin_lock_title">Lock app with PIN</string>
     <string name="settings_auto_lock_title">Auto-lock after</string>
@@ -202,7 +211,22 @@
     <string name="unlock_wrong_pin">Wrong PIN</string>
     <string name="export_success">Notes exported</string>
     <string name="export_failed">Export failed</string>
-    <string name="import_failed">Import failed: not a valid backup file</string>
+    <string name="import_failed">Import failed: the file is damaged or isn\'t a backup. Nothing was changed.</string>
+    <string name="export_password_title">Export notes</string>
+    <string name="export_password_message">With a password, only someone who knows it can open the file. Without one, anyone who has the file can read all your notes, including the text of password-protected ones.</string>
+    <string name="export_password_forget_warning">A forgotten password can\'t be recovered: without it, nobody can open the file, not even you.</string>
+    <string name="export_password_hint">Password (8+ characters)</string>
+    <string name="confirm_export_password_hint">Repeat password</string>
+    <string name="export_password_too_short">Password must be at least 8 characters</string>
+    <string name="export_password_mismatch">Passwords don\'t match</string>
+    <string name="export_with_password">Export with password</string>
+    <string name="export_without_password">Export without password</string>
+    <string name="export_encrypting">Protecting the file…</string>
+    <string name="import_password_title">Password-protected file</string>
+    <string name="import_password_hint">Password chosen on export</string>
+    <string name="import_action">Import</string>
+    <string name="import_opening">Opening the file…</string>
+    <string name="import_wrong_password">Wrong password, or the file is damaged. Nothing was imported.</string>
 
     <plurals name="selected_count">
         <item quantity="one">%1$d selected</item>
@@ -263,6 +287,9 @@
     <string name="day_add_checklist">Checklist</string>
     <string name="day_empty">Nothing for this day</string>
     <string name="day_with_name">%1$s, %2$s</string>
+    <string name="holiday_optional">%1$s (optional day off)</string>
+    <string name="holiday_optional_until_14h">%1$s (optional day off until 2 pm)</string>
+    <string name="holiday_observance">%1$s (observance)</string>
     <plurals name="day_summary">
         <item quantity="one">%1$d of %2$d done</item>
         <item quantity="other">%1$d of %2$d done</item>

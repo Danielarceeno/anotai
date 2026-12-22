@@ -42,4 +42,14 @@
         android:layout_marginTop="16dp"
         android:text="@string/unlock_action" />
 
+    <Button
+        android:id="@+id/biometricButton"
+        style="@style/Widget.Material3.Button.TextButton"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:minHeight="48dp"
+        android:text="@string/unlock_use_biometric"
+        android:textColor="@color/accent_text"
+        android:visibility="gone" />
+
 </LinearLayout>

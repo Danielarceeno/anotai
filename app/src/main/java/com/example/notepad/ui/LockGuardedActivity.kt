@@ -53,10 +53,13 @@ abstract class LockGuardedActivity : AppCompatActivity() {
     /** Redirects to [LockActivity] and finishes this Activity if the PIN lock is on and
      *  currently locked. Returns true in that case -- the caller must return immediately
      *  afterward without doing anything else (inflating a view, reading from the database,
-     *  binding adapters, ...), the same way [CalendarActivity]'s own check already does. */
-    protected fun redirectToLockScreenIfLocked(): Boolean {
+     *  binding adapters, ...), the same way [CalendarActivity]'s own check already does.
+     *  [shared] is text not saved anywhere yet: the lock screen opens it in the editor afterward. */
+    protected fun redirectToLockScreenIfLocked(shared: SharedNote? = null): Boolean {
         if (SecurityPrefs.isPinEnabled(this) && LockState.isLocked(this)) {
-            startActivity(Intent(this, LockActivity::class.java))
+            val lockScreen = Intent(this, LockActivity::class.java)
+            shared?.putInto(lockScreen)
+            startActivity(lockScreen)
             finish()
             return true
         }

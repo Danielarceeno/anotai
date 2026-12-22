@@ -6,6 +6,32 @@ past sessions isn't lost. Newest entries at the top.
 
 ---
 
+## Session 20 — Reminders, protected backup, holidays, Android 16 (2026-12-22)
+
+Five branches developed in parallel and merged:
+- **Reminders**: alarms and stored days follow clock and time-zone changes (`NoteZone`); a reminder
+  with an end time no longer re-fires in a loop until it ends.
+- **Folder renames** sync through a 1 ms date step (`BackupRefs.folderRenames`): beats the synced
+  copy, never a real edit.
+- **Editor**: rotating around a new note's first save created a second copy. This was the real cause
+  of the two `NoteEditorRotationTest` failures on the CI emulator.
+- **Export** can be protected with a password (`EncryptedFile`, format v1). PBKDF2 fallback for API
+  24/25, where PINs couldn't work. Four sync fixes: see `TwoDeviceSyncTest`.
+- **Notification**: "Done" (`MarkDoneReceiver`, `ReminderRules`); snooze is remembered, opening the
+  app used to undo it. **Share** text into a new note (`ShareReceiverActivity`). The lock screen can
+  reopen the fingerprint prompt.
+- **Holidays** show by name in the calendar and the grid redraws on return from Settings. Optional
+  days (Carnaval, Monday to Ash Wednesday, and Corpus Christi) are labelled.
+- **Version 1.1.0 (2)**, shown in Settings. Google Sign-In replaced by AuthorizationClient
+  (`DriveAuth`), same OAuth client and scope. Target API 36 with AGP 8.10.1, edge-to-edge.
+
+**Open items**: SQLCipher 4.5.4 isn't 16 KB aligned, which blocks Google Play; stay on
+play-services-auth 21.x until the one-time sign-in import is removed; the release build has never been
+run; a reboot during a snooze loses it (the reminder returns at 9:00 or on opening the app); notes
+already shifted by a trip before this version can't be repaired.
+
+---
+
 ## Session 19 — Bug fixes and visual redesign (2026-12-22)
 
 **Bug fixes** (own commit): backups that carry folders and photos between devices, imports without

@@ -22,6 +22,7 @@ class LockActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         binding = ActivityLockBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        binding.root.fitSystemBars()
 
         binding.unlockButton.setOnClickListener { tryUnlock() }
         binding.pinInput.setOnEditorActionListener { _, actionId, _ ->
@@ -33,6 +34,9 @@ class LockActivity : AppCompatActivity() {
         }
 
         if (SecurityPrefs.isBiometricEnabled(this) && canUseBiometrics()) {
+            // The prompt goes away for good when cancelled, or when the phone's screen turns off.
+            binding.biometricButton.visibility = View.VISIBLE
+            binding.biometricButton.setOnClickListener { showBiometricPrompt() }
             showBiometricPrompt()
         }
     }
@@ -56,8 +60,8 @@ class LockActivity : AppCompatActivity() {
             }
         )
         val info = BiometricPrompt.PromptInfo.Builder()
-            .setTitle(getString(R.string.unlock_title))
-            .setNegativeButtonText(getString(R.string.reminder_cancel))
+            .setTitle(getString(R.string.settings_biometric_title))
+            .setNegativeButtonText(getString(R.string.unlock_use_pin))
             .setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_WEAK)
             .build()
         prompt.authenticate(info)
@@ -74,6 +78,12 @@ class LockActivity : AppCompatActivity() {
 
     private fun unlock() {
         LockState.markUnlocked()
+        val shared = SharedNote.from(intent)
+        if (shared != null) {
+            startActivity(shared.putInto(Intent(this, NoteEditorActivity::class.java)))
+            finish()
+            return
+        }
         // Preserves a launcher-shortcut action (e.g. "new text note") across the lock screen --
         // CalendarActivity attaches it as this extra before redirecting here, since otherwise
         // unlocking would always land on the plain calendar instead of finishing what the

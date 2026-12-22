@@ -12,4 +12,8 @@ object NoteEdits {
      */
     fun stamped(before: Note, after: Note, now: Long): Note? =
         if (after == before) null else after.copy(modifiedDate = maxOf(now, before.modifiedDate + 1))
+
+    /** [note] with its completion as it is in [stored], the current row (null if it's gone). */
+    fun withCompletionOf(note: Note, stored: Note?): Note =
+        if (stored == null) note else note.copy(completed = stored.completed, completedDates = stored.completedDates)
 }

@@ -37,4 +37,15 @@ class NoteEditsTest {
     fun `a no-op edit writes nothing, so it can't beat a real edit made elsewhere`() {
         assertNull(NoteEdits.stamped(original, original.copy(pinned = false), now = 2_000L))
     }
+
+    @Test
+    fun `saving an editor opened before the note was marked done keeps it done`() {
+        val typedInTheEditor = original.copy(title = "Milk and eggs")
+        val markedDoneMeanwhile = original.copy(completed = true, completedDates = "5")
+
+        val saved = NoteEdits.withCompletionOf(typedInTheEditor, markedDoneMeanwhile)
+
+        assertEquals(typedInTheEditor.copy(completed = true, completedDates = "5"), saved)
+        assertEquals("a row that's gone changes nothing", typedInTheEditor, NoteEdits.withCompletionOf(typedInTheEditor, null))
+    }
 }

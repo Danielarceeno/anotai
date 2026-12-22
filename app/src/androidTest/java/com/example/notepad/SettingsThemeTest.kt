@@ -1,8 +1,8 @@
 package com.example.notepad
 
+import android.widget.TextView
 import androidx.test.espresso.Espresso.onView
 import androidx.test.espresso.action.ViewActions.click
-import androidx.test.espresso.assertion.ViewAssertions.matches
 import androidx.test.espresso.matcher.ViewMatchers.withId
 import androidx.test.espresso.matcher.ViewMatchers.withText
 import androidx.test.ext.junit.rules.ActivityScenarioRule
@@ -11,6 +11,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.example.notepad.ui.SettingsActivity
 import com.example.notepad.ui.ThemePrefs
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -33,7 +34,13 @@ class SettingsThemeTest {
         onView(withId(R.id.themeRow)).perform(click())
         onView(withText(R.string.theme_dark)).perform(click())
 
-        onView(withId(R.id.themeValue)).check(matches(withText(R.string.theme_dark)))
+        // Not onView(...): the theme change recreates the Activity while the dialog is closing, and
+        // Espresso may then look for the row in the window that is on its way out (seen on CI as a
+        // NoMatchingViewException). The scenario waits for the Activity that stays.
+        activityRule.scenario.onActivity { activity ->
+            assertEquals(activity.getString(R.string.theme_dark), activity.findViewById<TextView>(R.id.themeValue).text.toString())
+            assertEquals(ThemePrefs.MODE_DARK, ThemePrefs.getMode(activity))
+        }
     }
 
     @After

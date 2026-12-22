@@ -13,6 +13,9 @@ interface NoteTombstoneDao {
     @Query("DELETE FROM note_tombstones WHERE uuid = :uuid")
     suspend fun delete(uuid: String)
 
+    @Query("SELECT deletedAt FROM note_tombstones WHERE uuid = :uuid")
+    suspend fun getDeletedAt(uuid: String): Long?
+
     @Query("SELECT * FROM note_tombstones")
     suspend fun getAll(): List<NoteTombstone>
 }

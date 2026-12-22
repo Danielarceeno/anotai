@@ -21,6 +21,7 @@ class SnoozeReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         when (intent.action) {
             ACTION_SNOOZE_FIRE -> {
+                ReminderPrefs.setSnoozedUntil(context, 0L)
                 val pendingResult = goAsync()
                 CoroutineScope(Dispatchers.IO).launch {
                     try {
@@ -31,15 +32,16 @@ class SnoozeReceiver : BroadcastReceiver() {
                 }
             }
             else -> {
+                val trigger = System.currentTimeMillis() + ReminderRules.SNOOZE_MILLIS
+                ReminderPrefs.setSnoozedUntil(context, trigger)
                 NotificationManagerCompat.from(context).cancel(ReminderNotifier.NOTIFICATION_ID)
-                scheduleSnoozeFire(context)
+                scheduleSnoozeFire(context, trigger)
             }
         }
     }
 
-    private fun scheduleSnoozeFire(context: Context) {
+    private fun scheduleSnoozeFire(context: Context, trigger: Long) {
         val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-        val trigger = System.currentTimeMillis() + SNOOZE_MILLIS
         val pendingIntent = PendingIntent.getBroadcast(
             context,
             REQUEST_CODE_FIRE,
@@ -58,7 +60,6 @@ class SnoozeReceiver : BroadcastReceiver() {
         const val ACTION_SNOOZE = "com.example.notepad.action.SNOOZE"
         const val ACTION_SNOOZE_FIRE = "com.example.notepad.action.SNOOZE_FIRE"
         private const val REQUEST_CODE_FIRE = 1002
-        private const val SNOOZE_MILLIS = 60 * 60 * 1000L
 
         fun snoozeActionPendingIntent(context: Context): PendingIntent = PendingIntent.getBroadcast(
             context,

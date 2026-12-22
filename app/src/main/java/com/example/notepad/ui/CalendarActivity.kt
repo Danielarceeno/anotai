@@ -25,6 +25,7 @@ import com.example.notepad.data.AppDatabase
 import com.example.notepad.data.BrazilianHolidays
 import com.example.notepad.data.ChecklistItem
 import com.example.notepad.data.DayMath
+import com.example.notepad.data.Holiday
 import com.example.notepad.data.Note
 import com.example.notepad.data.drive.DriveBackupHelper
 import com.example.notepad.data.NoteRepository
@@ -43,7 +44,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
 /** [titles] are the notes due that day, in the same order [DayNotesPanel] lists them.
- *  [holidayName] is null unless [CalendarPrefs.isHolidaysEnabled]. An overdue, not-done task is
+ *  [holiday] is null unless [CalendarPrefs.isHolidaysEnabled]. An overdue, not-done task is
  *  flagged in [DayNotesPanel] (by its own title text, in red), not here on the grid cell. */
 data class CalendarDay(
     val dayOfMonth: Int,
@@ -51,7 +52,7 @@ data class CalendarDay(
     val inCurrentMonth: Boolean,
     val isToday: Boolean,
     val titles: List<DayTitle>,
-    val holidayName: String?
+    val holiday: Holiday?
 )
 
 /**
@@ -69,6 +70,8 @@ class CalendarActivity : AppCompatActivity() {
      *  reused for every month -- only their content changes, never their count or layout. */
     private lateinit var dayCells: List<ItemCalendarDayBinding>
     private var currentDays: List<CalendarDay> = emptyList()
+    /** The holidays setting as of the last [buildDays]. */
+    private var holidaysShown = false
 
     private val calendar = Calendar.getInstance().apply { set(Calendar.DAY_OF_MONTH, 1) }
     private var allReminders: List<Note> = emptyList()
@@ -99,6 +102,7 @@ class CalendarActivity : AppCompatActivity() {
 
         binding = ActivityCalendarBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        binding.root.fitSystemBars(binding.toolbar, binding.bottomNav.root)
 
         setupDailyReminderNotification()
 
@@ -153,6 +157,7 @@ class CalendarActivity : AppCompatActivity() {
         repository.observeAllReminders().observe(this, Observer { notes ->
             allReminders = notes
             buildDays()
+            dayPanel?.takeIf { it.isShowing && it.isOutOfDate(notesOn(selectedDayMillis)) }?.let { renderPanel(it) }
             pendingOpenDayMillis?.let { day ->
                 pendingOpenDayMillis = null
                 showDayDialog(day)
@@ -215,6 +220,8 @@ class CalendarActivity : AppCompatActivity() {
         runImmediateReminderCheck()
         // Re-read in case the user just flipped it in Settings and came straight back here.
         binding.calendarGrid.verticalSwipeEnabled = CalendarPrefs.isVerticalSwipeEnabled(this)
+        // The grid otherwise only redraws when the notes or the month change.
+        if (CalendarPrefs.isHolidaysEnabled(this) != holidaysShown) buildDays()
     }
 
     /** Not a [LockGuardedActivity], so it reports activity to [LockState] itself. */
@@ -517,7 +524,7 @@ class CalendarActivity : AppCompatActivity() {
     private fun buildDays() {
         val cursor = gridStartCalendar.clone() as Calendar
         val todayMillis = startOfDay(Calendar.getInstance())
-        val holidaysEnabled = CalendarPrefs.isHolidaysEnabled(this)
+        holidaysShown = CalendarPrefs.isHolidaysEnabled(this)
         val displayTitles = allReminders.associate { it.id to NoteFormatting.displayTitle(this, it) }
         val days = mutableListOf<CalendarDay>()
         repeat(42) {
@@ -536,7 +543,7 @@ class CalendarActivity : AppCompatActivity() {
                             done = RecurrenceUtils.isCompletedOn(note, dayStart)
                         )
                     },
-                    holidayName = if (holidaysEnabled) BrazilianHolidays.nameFor(dayStart) else null
+                    holiday = if (holidaysShown) BrazilianHolidays.on(dayStart) else null
                 )
             )
             cursor.add(Calendar.DAY_OF_MONTH, 1)
@@ -563,19 +570,28 @@ class CalendarActivity : AppCompatActivity() {
                     when {
                         // Holiday tint wins over the plain weekend red/blue -- more specific,
                         // more useful information for that one day.
-                        day.holidayName != null -> R.color.calendar_holiday_number
+                        day.holiday != null -> R.color.calendar_holiday_number
                         weekdayColumn == 0 -> R.color.calendar_sunday_number
                         weekdayColumn == 6 -> R.color.calendar_saturday_number
                         else -> R.color.on_surface
                     }
                 )
             )
+            cell.dayTitles.holiday = day.holiday
             cell.dayTitles.titles = day.titles
             cell.dayTitles.alpha = if (day.inCurrentMonth) 1f else 0.4f
             // The titles are drawn, not text views, so TalkBack only knows what's said here.
             val date = DateUtils.formatDateTime(this, day.dateMillis, DateUtils.FORMAT_SHOW_DATE)
-            cell.root.contentDescription = (listOfNotNull(date, day.holidayName) + day.titles.map { it.text }).joinToString(", ")
+            cell.root.contentDescription = (listOfNotNull(date, day.holiday?.let(::holidayLabel)) + day.titles.map { it.text }).joinToString(", ")
         }
+    }
+
+    /** The full name, saying so when it isn't actually a national holiday. */
+    private fun holidayLabel(holiday: Holiday): String = when (holiday.kind) {
+        Holiday.Kind.NATIONAL -> holiday.name
+        Holiday.Kind.OPTIONAL -> getString(R.string.holiday_optional, holiday.name)
+        Holiday.Kind.OPTIONAL_UNTIL_14H -> getString(R.string.holiday_optional_until_14h, holiday.name)
+        Holiday.Kind.OBSERVANCE -> getString(R.string.holiday_observance, holiday.name)
     }
 
     private fun onDayClicked(day: CalendarDay) {
@@ -588,12 +604,15 @@ class CalendarActivity : AppCompatActivity() {
     private fun showDayDialog(dateMillis: Long) {
         LockState.markActive(this) // the dialog's prev/next arrows land here too
         selectedDayMillis = dateMillis
-        val notesForDay = notesOn(dateMillis)
-        val holidayName = if (CalendarPrefs.isHolidaysEnabled(this)) BrazilianHolidays.nameFor(dateMillis) else null
-
         val panel = dayPanel?.takeIf { it.isShowing } ?: DayNotesPanel(this, dayPanelActions).also { dayPanel = it }
-        panel.render(dateMillis, notesForDay, holidayName)
+        renderPanel(panel)
         if (!panel.isShowing) panel.show()
+    }
+
+    private fun renderPanel(panel: DayNotesPanel) {
+        val day = selectedDayMillis
+        val holidayName = if (CalendarPrefs.isHolidaysEnabled(this)) BrazilianHolidays.on(day)?.let(::holidayLabel) else null
+        panel.render(day, notesOn(day), holidayName)
     }
 
     private var dayPanel: DayNotesPanel? = null

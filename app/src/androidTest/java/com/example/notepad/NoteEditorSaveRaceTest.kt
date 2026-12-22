@@ -96,4 +96,67 @@ class NoteEditorSaveRaceTest {
             scenario.close()
         }
     }
+
+    /**
+     * The other end of the race: rotating while the first save of a new note hasn't finished, and
+     * after it has. Both used to leave two rows. When the save finished before the state was kept,
+     * its uuid had just been cleared, so the new instance thought it was a new note; and leaving
+     * the new instance before it had read the row back inserted what the restored views showed.
+     */
+    @Test
+    fun recreatingWhileTheFirstSaveIsInFlight_keepsOneRow() = recreateDuringFirstSave { scenario, release ->
+        scenario.recreate()
+        release()
+    }
+
+    @Test
+    fun recreatingAfterTheFirstSaveFinished_keepsOneRow() = recreateDuringFirstSave { scenario, release ->
+        release()
+        // Paused and saved; its state is only kept, and the instance replaced, below.
+        awaitRows(1)
+        scenario.recreate()
+    }
+
+    private val title = "Rotation race ${System.nanoTime()}"
+
+    private fun rows(): List<Note> {
+        val dao = AppDatabase.getInstance(InstrumentationRegistry.getInstrumentation().targetContext).noteDao()
+        return runBlocking { dao.getAllForExport() }.filter { it.title == title }
+    }
+
+    private fun awaitRows(count: Int) = runBlocking {
+        withTimeout(10_000) { while (rows().size < count) kotlinx.coroutines.delay(50) }
+    }
+
+    private fun recreateDuringFirstSave(recreate: (ActivityScenario<NoteEditorActivity>, () -> Unit) -> Unit) {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val reachedHook = CompletableDeferred<Unit>()
+        val releaseHook = CompletableDeferred<Unit>()
+        NoteEditorActivity.saveRaceHookForTesting = {
+            reachedHook.complete(Unit)
+            releaseHook.await()
+        }
+        val intent = Intent(context, NoteEditorActivity::class.java)
+            .putExtra(NoteEditorActivity.EXTRA_NOTE_TYPE, Note.TYPE_CHECKLIST)
+        try {
+            ActivityScenario.launch<NoteEditorActivity>(intent).use { scenario ->
+                onView(withId(R.id.titleInput)).perform(typeText(title), closeSoftKeyboard())
+                onView(withId(R.id.newItemText)).perform(typeText("milk"), closeSoftKeyboard())
+                scenario.moveToState(Lifecycle.State.STARTED) // onPause, which saves
+                runBlocking { withTimeout(5000) { reachedHook.await() } }
+
+                recreate(scenario) { releaseHook.complete(Unit) }
+                scenario.recreate() // and once more, right away: likely before the row was read back
+            }
+            awaitRows(1)
+            // Whatever save closing the screen started has the lock or is done; a second row would be
+            // there within this time.
+            runBlocking { kotlinx.coroutines.delay(1000) }
+            val saved = rows()
+            org.junit.Assert.assertEquals("one note, however often it was recreated", 1, saved.size)
+            org.junit.Assert.assertTrue(saved.single().body, saved.single().body.contains("milk", ignoreCase = true))
+        } finally {
+            releaseHook.complete(Unit) // the save holds a lock every later editor needs
+        }
+    }
 }
