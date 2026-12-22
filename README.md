@@ -50,8 +50,9 @@ a home-screen widget, launcher shortcuts, and optional Google Drive backup.
 
 ### Requirements
 
-- Android Studio (Koala or newer) or the command-line tools + JDK 17
-- Android SDK: `platforms;android-34`, `build-tools;34.0.0`
+- Android Studio (Narwhal or newer) or the command-line tools + JDK 17
+- Android SDK: `platforms;android-36`, `build-tools;35.0.0` (the build downloads them if their
+  licence is already accepted)
 
 ### Build and run
 

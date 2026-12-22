@@ -32,7 +32,8 @@
             android:name=".ui.SearchActivity"
             android:exported="true"
             android:label="@string/search_title"
-            android:launchMode="singleTop">
+            android:launchMode="singleTop"
+            android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.SEARCH" />
             </intent-filter>
@@ -102,7 +103,8 @@
 
         <activity
             android:name=".ui.LockActivity"
-            android:exported="false" />
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize" />
 
         <activity
             android:name=".ui.PickedNoteWidgetConfigActivity"

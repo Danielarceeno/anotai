@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- With an opaque bar color (inherited from Theme.Notepad) the sheet would stop above the
+         navigation bar and leave a gap: Android 15 and up always draw that bar transparent. -->
+    <style name="ThemeOverlay.Notepad.BottomSheetDialog" parent="ThemeOverlay.Material3.BottomSheetDialog">
+        <item name="bottomSheetStyle">@style/Widget.Notepad.BottomSheet</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+    </style>
+</resources>

@@ -9,7 +9,6 @@ import android.os.Bundle
 import android.view.View
 import android.widget.ImageView
 import android.widget.LinearLayout
-import androidx.activity.addCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.view.isVisible
 import androidx.lifecycle.lifecycleScope
@@ -149,6 +148,7 @@ class NoteEditorActivity : LockGuardedActivity() {
         if (redirectToLockScreenIfLocked()) return
         binding = ActivityNoteEditorBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        binding.root.fitSystemBars(binding.toolbarRoot, binding.editorTools)
 
         val db = AppDatabase.getInstance(this)
         repository = NoteRepository(db.noteDao(), applicationContext, db.noteTombstoneDao())
@@ -178,14 +178,6 @@ class NoteEditorActivity : LockGuardedActivity() {
         binding.boldButton.setOnClickListener { NoteFormatting.toggleBold(binding.bodyInput) }
         binding.italicButton.setOnClickListener { NoteFormatting.toggleItalic(binding.bodyInput) }
         binding.underlineButton.setOnClickListener { NoteFormatting.toggleUnderline(binding.bodyInput) }
-
-        onBackPressedDispatcher.addCallback(this) {
-            // See the doneButton listener above: onPause() (triggered once the back press
-            // actually finishes this activity, below) already calls saveIfNeeded() -- an
-            // explicit call here too was the other half of the same double-insert race.
-            isEnabled = false
-            onBackPressedDispatcher.onBackPressed()
-        }
 
         setupChecklist()
         buildColorRow()
@@ -619,8 +611,11 @@ class NoteEditorActivity : LockGuardedActivity() {
         binding.editorTools.setBackgroundColor(bar)
         binding.colorRowScroll.setBackgroundColor(bar)
         binding.colorToggleButton.backgroundTintList = ColorStateList.valueOf(colorInt)
+        // Android 15 and up ignore both: there the bars show the views behind them (fitSystemBars).
+        @Suppress("DEPRECATION")
         window.statusBarColor = background
         // Older versions only draw light buttons, on the theme's black (see navigation_bar).
+        @Suppress("DEPRECATION")
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) window.navigationBarColor = bar
     }
 

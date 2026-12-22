@@ -5,6 +5,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
 import android.os.Bundle
+import androidx.activity.OnBackPressedCallback
 import androidx.activity.addCallback
 import androidx.appcompat.app.AlertDialog
 import androidx.core.content.ContextCompat
@@ -47,6 +48,7 @@ class MainActivity : LockGuardedActivity() {
     private lateinit var folderRepository: FolderRepository
     private var folderId: Long = 0L
     private val selectedIds = mutableSetOf<Long>()
+    private lateinit var selectionBackCallback: OnBackPressedCallback
     private var originalTitle: CharSequence = ""
     private val sortModeFlow = MutableStateFlow(0)
     private val filterFlow = MutableStateFlow(NoteFilter())
@@ -141,6 +143,7 @@ class MainActivity : LockGuardedActivity() {
         if (redirectToLockScreenIfLocked()) return
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        binding.root.fitSystemBars(binding.toolbar, binding.bottomNav.root)
 
         val db = AppDatabase.getInstance(this)
         repository = NoteRepository(db.noteDao(), applicationContext, db.noteTombstoneDao())
@@ -228,14 +231,9 @@ class MainActivity : LockGuardedActivity() {
             }
         }
 
-        onBackPressedDispatcher.addCallback(this) {
-            if (selectedIds.isNotEmpty()) {
-                clearSelection()
-            } else {
-                isEnabled = false
-                onBackPressedDispatcher.onBackPressed()
-            }
-        }
+        // Only on while notes are selected: an enabled callback takes over every "back", which would
+        // keep the system from previewing the screen underneath during the gesture.
+        selectionBackCallback = onBackPressedDispatcher.addCallback(this, enabled = false) { clearSelection() }
     }
 
     override fun onResume() {
@@ -309,6 +307,7 @@ class MainActivity : LockGuardedActivity() {
     private fun updateSelectionUi() {
         adapter.setSelection(selectedIds.toSet())
         val inSelection = selectedIds.isNotEmpty()
+        selectionBackCallback.isEnabled = inSelection
         binding.toolbar.title = if (inSelection) {
             resources.getQuantityString(R.plurals.selected_count, selectedIds.size, selectedIds.size)
         } else {

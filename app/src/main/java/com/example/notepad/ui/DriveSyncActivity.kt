@@ -52,6 +52,7 @@ class DriveSyncActivity : LockGuardedActivity() {
         if (redirectToLockScreenIfLocked()) return
         binding = ActivityDriveSyncBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        binding.root.fitSystemBars(binding.toolbar)
 
         val db = AppDatabase.getInstance(this)
         repository = NoteRepository(db.noteDao(), applicationContext, db.noteTombstoneDao())
