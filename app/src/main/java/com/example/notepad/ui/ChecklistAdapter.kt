@@ -30,6 +30,12 @@ class ChecklistAdapter(
 
     private var textColor: Int? = null
 
+    /** Typed into the "add item" row but not submitted yet. Kept here, not only in the EditText,
+     *  so it survives that row being rebound (a note color change) or recycled (scrolled away),
+     *  and so the editor can include it when saving. */
+    var pendingItemText: String = ""
+        private set
+
     override fun getItemViewType(position: Int): Int =
         if (position == items.size) VIEW_TYPE_ADD else VIEW_TYPE_ITEM
 
@@ -139,14 +145,32 @@ class ChecklistAdapter(
     }
 
     inner class AddViewHolder(private val binding: ItemChecklistAddBinding) : RecyclerView.ViewHolder(binding.root) {
+        private var watcher: TextWatcher? = null
+
         fun bind() {
-            // Never carries a draft across rebinds -- this row is always "empty, ready to type
-            // into", never a persisted item (those live in the ViewHolder rows above it).
-            binding.newItemText.setText("")
+            watcher?.let { binding.newItemText.removeTextChangedListener(it) }
+            if (binding.newItemText.text.toString() != pendingItemText) {
+                binding.newItemText.setText(pendingItemText)
+                binding.newItemText.setSelection(pendingItemText.length)
+            }
+            val newWatcher = object : TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+                override fun afterTextChanged(s: Editable?) {
+                    pendingItemText = s.toString()
+                }
+            }
+            binding.newItemText.addTextChangedListener(newWatcher)
+            watcher = newWatcher
             binding.newItemText.setOnEditorActionListener { textView, actionId, _ ->
                 if (actionId == EditorInfo.IME_ACTION_NEXT) {
                     val text = textView.text.toString()
-                    if (text.isNotBlank()) addItem(text)
+                    if (text.isNotBlank()) {
+                        // Cleared here, not left to a rebind: inserting the new row above doesn't
+                        // rebind this one, and leftover text would be saved as a second item.
+                        textView.text = ""
+                        addItem(text)
+                    }
                     true
                 } else {
                     false

@@ -59,6 +59,31 @@ class NoteRepository(
         TodayNotesWidgetProvider.notifyNotesChanged(appContext)
     }
 
+    /** Applies a user's edit to the row as it is now (not to a possibly stale copy held by the
+     *  screen), bumping [Note.modifiedDate] so it reaches other devices. [update] deliberately
+     *  doesn't bump: the Drive sync writes through it and must keep the dates it merged. */
+    suspend fun edit(id: Long, change: (Note) -> Note) {
+        val current = dao.getById(id) ?: return
+        NoteEdits.stamped(current, change(current), System.currentTimeMillis())?.let { update(it) }
+    }
+
+    /** Imports a manual backup without duplicating notes already here -- see
+     *  [BackupImport.plan]. Returns the notes actually added, updated or brought back. */
+    suspend fun importNotes(notes: List<Note>): List<Note> {
+        val existing = dao.getAllForExport() + dao.getTrashedForCleanup()
+        val saved = BackupImport.plan(notes, existing, getTombstones(), System.currentTimeMillis()).map { change ->
+            val note = change.note
+            val row = if (note.id == 0L) note.copy(id = dao.insert(note)) else note.also { dao.update(it) }
+            if (change.clearTombstone) tombstoneDao.delete(note.uuid)
+            row
+        }
+        if (saved.isNotEmpty()) {
+            RemindersCache.invalidate()
+            TodayNotesWidgetProvider.notifyNotesChanged(appContext)
+        }
+        return saved
+    }
+
     /** Also records a tombstone for this note's uuid -- see [NoteTombstone]'s doc -- so a
      *  Drive backup merge doesn't resurrect it: [getAllForExport] (the merge's "local" side)
      *  only returns active notes, so without a tombstone a just-trashed note's uuid looks
@@ -73,11 +98,13 @@ class NoteRepository(
 
     /** Clears the tombstone (if any) too: an explicit restore means the user wants this note
      *  back, so it should sync normally again instead of the next Drive merge treating it as
-     *  still-deleted. */
+     *  still-deleted. Clearing it here isn't enough once it has been uploaded, since Drive (and
+     *  every other device) hands it back -- see [restoredModifiedDate]. */
     suspend fun restore(id: Long) {
-        val uuid = dao.getById(id)?.uuid
-        dao.restore(id)
-        if (uuid != null) tombstoneDao.delete(uuid)
+        val note = dao.getById(id) ?: return
+        val deletedAt = getTombstones()[note.uuid]
+        dao.restore(id, restoredModifiedDate(note.modifiedDate, deletedAt, System.currentTimeMillis()))
+        tombstoneDao.delete(note.uuid)
         RemindersCache.invalidate()
         TodayNotesWidgetProvider.notifyNotesChanged(appContext)
     }
@@ -175,6 +202,12 @@ class NoteRepository(
     }
 
     companion object {
+        /** A restored note's new [Note.modifiedDate]: strictly after its deletion, which is what
+         *  makes it win over copies of the tombstone. Not simply [now], because [deletedAt] may
+         *  come from a device whose clock is ahead, or be this very millisecond (a quick undo). */
+        fun restoredModifiedDate(modifiedDate: Long, deletedAt: Long?, now: Long): Long =
+            maxOf(now, modifiedDate, (deletedAt ?: 0L) + 1)
+
         fun escapeLikePattern(raw: String): String =
             raw.replace("\\", "\\\\")
                 .replace("%", "\\%")

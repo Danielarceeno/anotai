@@ -200,6 +200,7 @@ class CalendarActivity : AppCompatActivity() {
      *  window elapses (see [LockState]) re-enters here via [onResume], not a fresh [onCreate]. */
     override fun onResume() {
         super.onResume()
+        window.applySecureFlag(this)
         if (SecurityPrefs.isPinEnabled(this) && LockState.isLocked(this)) {
             startActivity(Intent(this, LockActivity::class.java))
             finish()
@@ -212,6 +213,17 @@ class CalendarActivity : AppCompatActivity() {
         runImmediateReminderCheck()
         // Re-read in case the user just flipped it in Settings and came straight back here.
         binding.calendarGrid.verticalSwipeEnabled = CalendarPrefs.isVerticalSwipeEnabled(this)
+    }
+
+    /** Not a [LockGuardedActivity], so it reports activity to [LockState] itself. */
+    override fun onUserInteraction() {
+        super.onUserInteraction()
+        LockState.markActive(this)
+    }
+
+    override fun onPause() {
+        super.onPause()
+        LockState.markActive(this)
     }
 
     /** Launcher long-press shortcuts (see res/xml/shortcuts.xml) target this already-PIN-gated
@@ -569,6 +581,7 @@ class CalendarActivity : AppCompatActivity() {
      *  across month boundaries, where the adjacent day isn't necessarily a cell in the
      *  currently-rendered grid. */
     private fun showDayDialog(dateMillis: Long) {
+        LockState.markActive(this) // the dialog's prev/next arrows land here too
         selectedDayMillis = dateMillis
         // Pinned first, same convention as the main notes list (NoteRepository.observeAllPaged).
         val notesForDay = allReminders.filter { RecurrenceUtils.occursOn(it, dateMillis) }
@@ -605,22 +618,24 @@ class CalendarActivity : AppCompatActivity() {
     private val dayDialogWriteMutex = Mutex()
 
     private fun toggleChecklistItem(note: Note, itemIndex: Int, checked: Boolean) {
+        LockState.markActive(this) // taps inside a dialog don't reach onUserInteraction
         lifecycleScope.launch {
             dayDialogWriteMutex.withLock {
-                val current = repository.getById(note.id) ?: return@withLock
-                val items = ChecklistItem.parse(current.body).toMutableList()
-                if (itemIndex !in items.indices) return@withLock
-                items[itemIndex] = items[itemIndex].copy(checked = checked)
-                repository.update(current.copy(body = ChecklistItem.serialize(items)))
+                repository.edit(note.id) { current ->
+                    val items = ChecklistItem.parse(current.body).toMutableList()
+                    if (itemIndex !in items.indices) return@edit current
+                    items[itemIndex] = items[itemIndex].copy(checked = checked)
+                    current.copy(body = ChecklistItem.serialize(items))
+                }
             }
         }
     }
 
     private fun toggleCompleted(note: Note, dayMillis: Long, completed: Boolean) {
+        LockState.markActive(this)
         lifecycleScope.launch {
             dayDialogWriteMutex.withLock {
-                val current = repository.getById(note.id) ?: return@withLock
-                repository.update(RecurrenceUtils.withCompletion(current, dayMillis, completed))
+                repository.edit(note.id) { RecurrenceUtils.withCompletion(it, dayMillis, completed) }
             }
             // Updates (or cancels, once nothing's left) the ongoing notification right away
             // instead of waiting for the next app open or the 9am alarm.

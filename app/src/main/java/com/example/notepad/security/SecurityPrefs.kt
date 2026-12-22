@@ -1,6 +1,8 @@
 package com.example.notepad.security
 
 import android.content.Context
+import android.os.SystemClock
+import androidx.annotation.VisibleForTesting
 import java.security.MessageDigest
 import com.example.notepad.security.PasswordHasher.fromHex
 import com.example.notepad.security.PasswordHasher.toHex
@@ -72,23 +74,43 @@ object SecurityPrefs {
     private fun prefs(context: Context) = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 }
 
-/** In-memory only: tracks *when* the app was last unlocked, not just whether it ever was, so a
- *  PIN-protected session can expire after [SecurityPrefs.getAutoLockMinutes] of being backgrounded
- *  instead of staying unlocked for the rest of the process's life. */
+/** In-memory only: tracks when the unlocked app was last *used*, not just whether it was ever
+ *  unlocked, so a PIN-protected session expires after [SecurityPrefs.getAutoLockMinutes] of
+ *  inactivity instead of staying unlocked for the rest of the process's life. */
 object LockState {
-    private var unlockedAtMillis: Long = 0L
+    /** Testability seam (null outside tests): lets a test move time forward without waiting. */
+    @VisibleForTesting internal var clockForTesting: (() -> Long)? = null
 
-    fun markUnlocked() {
-        unlockedAtMillis = System.currentTimeMillis()
-    }
+    // elapsedRealtime: keeps counting while the device sleeps, and changing the clock in the
+    // system settings can't rewind it.
+    private val timer = InactivityTimer { clockForTesting?.invoke() ?: SystemClock.elapsedRealtime() }
+
+    fun markUnlocked() = timer.start()
+
+    /** Call when the user does something in the app. Only prolongs a session that is still
+     *  unlocked: once the window has elapsed, nothing but [markUnlocked] opens it again. */
+    fun markActive(context: Context) = timer.touch(SecurityPrefs.getAutoLockMinutes(context))
 
     /** True if the app was never unlocked this process, or the configured auto-lock window has
-     *  elapsed since the last unlock ([SecurityPrefs.AUTO_LOCK_NEVER] never expires). */
-    fun isLocked(context: Context): Boolean {
-        if (unlockedAtMillis == 0L) return true
-        val timeoutMinutes = SecurityPrefs.getAutoLockMinutes(context)
+     *  elapsed since it was last used ([SecurityPrefs.AUTO_LOCK_NEVER] never expires). */
+    fun isLocked(context: Context): Boolean = timer.isExpired(SecurityPrefs.getAutoLockMinutes(context))
+}
+
+/** [LockState]'s logic without the Android dependencies, so it can be unit-tested. */
+internal class InactivityTimer(private val clock: () -> Long) {
+    private var lastActiveAt: Long? = null
+
+    fun start() {
+        lastActiveAt = clock()
+    }
+
+    fun touch(timeoutMinutes: Int) {
+        if (!isExpired(timeoutMinutes)) start()
+    }
+
+    fun isExpired(timeoutMinutes: Int): Boolean {
+        val since = lastActiveAt ?: return true
         if (timeoutMinutes == SecurityPrefs.AUTO_LOCK_NEVER) return false
-        val elapsedMillis = System.currentTimeMillis() - unlockedAtMillis
-        return elapsedMillis > timeoutMinutes * 60_000L
+        return clock() - since > timeoutMinutes * 60_000L
     }
 }

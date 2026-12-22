@@ -24,6 +24,43 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class NoteRepositoryTombstoneSyncTest {
 
+    private class FakeStore(val remote: com.example.notepad.data.BackupHelper.BackupData) : DriveBackupHelper.DriveRemoteStore {
+        override suspend fun restore() = remote
+        override suspend fun backup(notes: List<Note>, tombstones: Map<String, Long>) = Unit
+    }
+
+    private fun syncWith(notes: List<Note>, tombstones: Map<String, Long>) = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val remote = com.example.notepad.data.BackupHelper.BackupData(notes, tombstones)
+        DriveBackupHelper.syncNow(context, repository, remoteStore = FakeStore(remote))
+    }
+
+    @Test
+    fun aRestoredNote_survivesItsAlreadyUploadedTombstone() {
+        val id = runBlocking { repository.insert(Note(title = "Restored", body = "", modifiedDate = 100L)) }
+        runBlocking { repository.delete(id) }
+        val uploaded = runBlocking { repository.getTombstones() }
+        runBlocking { repository.restore(id) }
+
+        syncWith(emptyList(), uploaded)
+
+        assertEquals(Note.ACTIVE, runBlocking { repository.getById(id) }?.activeState)
+    }
+
+    @Test
+    fun aNoteRestoredOnAnotherDevice_comesBackAsTheSameRow() {
+        val id = runBlocking { repository.insert(Note(title = "Trashed here", body = "", modifiedDate = 100L)) }
+        val note = runBlocking { repository.getById(id)!! }
+        runBlocking { repository.delete(id) }
+        val tombstones = runBlocking { repository.getTombstones() }
+        val restoredElsewhere = note.copy(id = 0, modifiedDate = tombstones.getValue(note.uuid) + 1)
+
+        syncWith(listOf(restoredElsewhere), tombstones)
+
+        val active = runBlocking { repository.getAllForExport() }
+        assertEquals(listOf(id), active.map { it.id })
+    }
+
     private lateinit var repository: NoteRepository
 
     @Before

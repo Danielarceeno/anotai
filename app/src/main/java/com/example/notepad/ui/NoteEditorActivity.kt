@@ -72,6 +72,11 @@ class NoteEditorActivity : LockGuardedActivity() {
     private var selectedFolderId = 0L
     private var selectedImagePath = ""
     private var selectedPasswordHash = ""
+        set(value) {
+            field = value
+            updateSecureFlag()
+        }
+    override val showsPasswordProtectedNote get() = selectedPasswordHash.isNotEmpty()
     private var selectedPasswordSalt = ""
     /** Set synchronously (on this thread, before the actual DB write is even launched) the
      *  moment a brand-new note's *first* save begins, to exactly the uuid that save's draft
@@ -447,8 +452,8 @@ class NoteEditorActivity : LockGuardedActivity() {
         if (bitmap != null) {
             binding.imagePreview.setImageBitmap(bitmap)
         } else {
-            // File vanished from under us (e.g. cleared app storage); drop the dangling reference.
-            selectedImagePath = ""
+            // The file isn't here (e.g. a synced photo not downloaded yet). Keep the reference:
+            // clearing it would save as "photo removed" and erase it on every other device too.
             binding.imagePreviewContainer.visibility = View.GONE
             binding.imageRow.text = getString(R.string.add_photo)
         }
@@ -667,6 +672,11 @@ class NoteEditorActivity : LockGuardedActivity() {
         popup.menu.findItem(R.id.action_toggle_password).setTitle(
             if (selectedPasswordHash.isEmpty()) R.string.action_set_note_password else R.string.action_remove_note_password
         )
+        // While locked, removing the password would be a way around it, and sharing would send a
+        // body that was never loaded. Delete stays: it only moves the note to the trash.
+        for (id in intArrayOf(R.id.action_toggle_password, R.id.action_share, R.id.action_share_image)) {
+            popup.menu.findItem(id).isVisible = !isNoteLocked
+        }
         popup.setOnMenuItemClickListener { item ->
             when (item.itemId) {
                 R.id.action_delete -> { deleteAndFinish(); true }
@@ -751,6 +761,7 @@ class NoteEditorActivity : LockGuardedActivity() {
         val title = binding.titleInput.text.toString()
         val isFormatted: Boolean
         val body: String
+        val itemsToSave = ChecklistItem.withPending(checklistItems, checklistAdapter.pendingItemText)
         // Locked note: the real body was never loaded into bodyInput/checklistItems (see
         // loadBodyIntoViews's doc), so reading from those here would silently wipe it with
         // whatever those views' empty defaults are. Keep the already-persisted body untouched.
@@ -758,7 +769,7 @@ class NoteEditorActivity : LockGuardedActivity() {
             body = note?.body.orEmpty()
             isFormatted = note?.isFormatted ?: false
         } else if (noteType == Note.TYPE_CHECKLIST) {
-            body = ChecklistItem.serialize(checklistItems)
+            body = ChecklistItem.serialize(itemsToSave)
             isFormatted = false
         } else {
             val (text, formatted) = NoteFormatting.save(binding.bodyInput)
@@ -766,7 +777,7 @@ class NoteEditorActivity : LockGuardedActivity() {
             isFormatted = formatted
         }
         val isEmpty = title.isBlank() &&
-            (if (isNoteLocked) body.isBlank() else if (noteType == Note.TYPE_CHECKLIST) checklistItems.isEmpty() else binding.bodyInput.text.isBlank())
+            (if (isNoteLocked) body.isBlank() else if (noteType == Note.TYPE_CHECKLIST) itemsToSave.isEmpty() else binding.bodyInput.text.isBlank())
         val existing = note
         // Everything below this point runs on NotepadApplication.applicationScope, not
         // lifecycleScope: this is only ever called from onPause(), and the normal exit path

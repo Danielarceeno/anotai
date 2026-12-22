@@ -196,6 +196,8 @@
     <string name="set_pin_title">Definir um PIN</string>
     <string name="enter_pin_hint">PIN com 4+ dígitos</string>
     <string name="confirm_pin_hint">Confirmar PIN</string>
+    <string name="enter_current_pin_title">Digite o PIN atual</string>
+    <string name="current_pin_hint">PIN atual</string>
     <string name="pin_mismatch">Os PINs não coincidem</string>
     <string name="pin_too_short">O PIN precisa ter pelo menos 4 dígitos</string>
     <string name="unlock_title">Digite o PIN</string>
@@ -217,6 +219,7 @@
         <item quantity="one">%1$d nota movida para a lixeira</item>
         <item quantity="other">%1$d notas movidas para a lixeira</item>
     </plurals>
+    <string name="import_nothing_new">Nenhuma nota nova para importar</string>
     <plurals name="import_success">
         <item quantity="one">%1$d nota importada</item>
         <item quantity="other">%1$d notas importadas</item>

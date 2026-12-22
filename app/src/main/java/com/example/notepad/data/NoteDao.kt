@@ -29,8 +29,8 @@ interface NoteDao {
     @Query("UPDATE notes SET activeState = ${Note.TRASHED} WHERE id = :id")
     suspend fun delete(id: Long)
 
-    @Query("UPDATE notes SET activeState = ${Note.ACTIVE} WHERE id = :id")
-    suspend fun restore(id: Long)
+    @Query("UPDATE notes SET activeState = ${Note.ACTIVE}, modifiedDate = :modifiedDate WHERE id = :id")
+    suspend fun restore(id: Long, modifiedDate: Long)
 
     @Query("DELETE FROM notes WHERE id = :id")
     suspend fun deleteForever(id: Long)
@@ -53,8 +53,13 @@ interface NoteDao {
     @Query("SELECT id FROM notes WHERE activeState = ${Note.ACTIVE} AND folderId = :folderId")
     suspend fun getActiveIdsInFolder(folderId: Long): List<Long>
 
-    @Query("UPDATE notes SET folderId = 0 WHERE folderId = :folderId")
-    suspend fun clearFolder(folderId: Long)
+    /** Bumps modifiedDate for the same reason [NoteEdits.stamped] does; trashed notes keep theirs
+     *  (never synced, and the trash is sorted by it). */
+    @Query(
+        "UPDATE notes SET folderId = 0, modifiedDate = CASE WHEN activeState = ${Note.ACTIVE} " +
+            "THEN MAX(:now, modifiedDate + 1) ELSE modifiedDate END WHERE folderId = :folderId"
+    )
+    suspend fun clearFolder(folderId: Long, now: Long)
 
     /** For the JSON export/backup: every non-trashed note, in full. */
     @Query("SELECT * FROM notes WHERE activeState = ${Note.ACTIVE}")

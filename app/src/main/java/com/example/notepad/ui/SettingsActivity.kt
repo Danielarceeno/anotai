@@ -9,16 +9,20 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.biometric.BiometricManager
 import androidx.lifecycle.lifecycleScope
+import androidx.test.espresso.idling.CountingIdlingResource
 import com.example.notepad.R
 import com.example.notepad.data.AppDatabase
 import com.example.notepad.data.BackupHelper
 import com.example.notepad.data.NoteRepository
 import com.example.notepad.data.drive.DriveBackupHelper
 import com.example.notepad.databinding.ActivitySettingsBinding
+import com.example.notepad.databinding.DialogConfirmPinBinding
 import com.example.notepad.databinding.DialogSetPinBinding
 import com.example.notepad.notification.ReminderPrefs
 import com.example.notepad.security.SecurityPrefs
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** One screen for everything that isn't a note: reminder time, folders, trash, backup, PIN lock. */
 class SettingsActivity : LockGuardedActivity() {
@@ -85,14 +89,24 @@ class SettingsActivity : LockGuardedActivity() {
         binding.pinLockSwitch.isChecked = SecurityPrefs.isPinEnabled(this)
         updatePinDependentRows()
         binding.pinLockSwitch.setOnCheckedChangeListener { _, isChecked ->
+            // Also fires when a cancelled dialog below puts the switch back: only a switch that
+            // disagrees with what's stored is an actual request to change something.
+            if (isChecked == SecurityPrefs.isPinEnabled(this)) return@setOnCheckedChangeListener
             if (isChecked) {
                 showSetPinDialog(onCancel = { binding.pinLockSwitch.isChecked = false })
             } else {
-                SecurityPrefs.clearPin(this)
-                updatePinDependentRows()
+                showConfirmPinDialog(
+                    onConfirmed = {
+                        SecurityPrefs.clearPin(this)
+                        updatePinDependentRows()
+                    },
+                    onCancel = { binding.pinLockSwitch.isChecked = true }
+                )
             }
         }
-        binding.changePinRow.setOnClickListener { showSetPinDialog(onCancel = {}) }
+        binding.changePinRow.setOnClickListener {
+            showConfirmPinDialog(onConfirmed = { showSetPinDialog(onCancel = {}) }, onCancel = {})
+        }
 
         updateAutoLockValueText()
         binding.autoLockRow.setOnClickListener { showAutoLockPicker() }
@@ -196,11 +210,13 @@ class SettingsActivity : LockGuardedActivity() {
                 Toast.makeText(this@SettingsActivity, R.string.import_failed, Toast.LENGTH_SHORT).show()
                 return@launch
             }
-            notes.forEach { note ->
-                val id = repository.insert(note)
-                com.example.notepad.notification.NoteReminderScheduler.schedule(applicationContext, note.copy(id = id))
+            val saved = repository.importNotes(notes)
+            saved.forEach { com.example.notepad.notification.NoteReminderScheduler.schedule(applicationContext, it) }
+            val message = if (saved.isEmpty()) {
+                getString(R.string.import_nothing_new)
+            } else {
+                resources.getQuantityString(R.plurals.import_success, saved.size, saved.size)
             }
-            val message = resources.getQuantityString(R.plurals.import_success, notes.size, notes.size)
             Toast.makeText(this@SettingsActivity, message, Toast.LENGTH_SHORT).show()
         }
     }
@@ -243,6 +259,49 @@ class SettingsActivity : LockGuardedActivity() {
         }
     }
 
+    /** Asks for the PIN already in use before [onConfirmed] may change or remove it -- otherwise
+     *  anyone handed the unlocked phone could take the lock over. A wrong PIN keeps the dialog
+     *  open with an error; the only ways out are the right PIN or [onCancel]. */
+    private fun showConfirmPinDialog(onConfirmed: () -> Unit, onCancel: () -> Unit) {
+        val dialogBinding = DialogConfirmPinBinding.inflate(layoutInflater)
+        val dialog = AlertDialog.Builder(this)
+            .setTitle(R.string.enter_current_pin_title)
+            .setView(dialogBinding.root)
+            .setPositiveButton(R.string.reminder_done, null)
+            .setNegativeButton(R.string.reminder_cancel) { _, _ -> onCancel() }
+            .setOnCancelListener { onCancel() }
+            .create()
+
+        dialog.setOnShowListener {
+            val confirmButton = dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+            confirmButton.setOnClickListener {
+                val pin = dialogBinding.currentPinInput.text.toString()
+                confirmButton.isEnabled = false
+                pinCheckIdlingResource.increment()
+                lifecycleScope.launch {
+                    try {
+                        // PBKDF2, so off the main thread -- same as NoteEditorActivity.tryUnlockNote.
+                        val matches = withContext(Dispatchers.Default) {
+                            SecurityPrefs.checkPin(applicationContext, pin)
+                        }
+                        // Cancelled while the check was still running: onCancel already ran.
+                        if (!dialog.isShowing) return@launch
+                        if (matches) {
+                            dialog.dismiss()
+                            onConfirmed()
+                        } else {
+                            dialogBinding.currentPinErrorView.visibility = View.VISIBLE
+                            confirmButton.isEnabled = true
+                        }
+                    } finally {
+                        pinCheckIdlingResource.decrement()
+                    }
+                }
+            }
+        }
+        dialog.show()
+    }
+
     private fun showSetPinDialog(onCancel: () -> Unit) {
         val dialogBinding = DialogSetPinBinding.inflate(layoutInflater)
         val dialog = AlertDialog.Builder(this)
@@ -274,5 +333,11 @@ class SettingsActivity : LockGuardedActivity() {
     private fun showPinError(dialogBinding: DialogSetPinBinding, messageRes: Int) {
         dialogBinding.pinErrorView.setText(messageRes)
         dialogBinding.pinErrorView.visibility = View.VISIBLE
+    }
+
+    companion object {
+        /** Testability seam for [showConfirmPinDialog]'s off-main-thread check; no effect unless
+         *  a test registers it -- see [NoteEditorActivity.unlockIdlingResource]. */
+        val pinCheckIdlingResource = CountingIdlingResource("SettingsActivity.pinCheck")
     }
 }

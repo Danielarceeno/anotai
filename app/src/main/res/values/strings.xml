@@ -196,6 +196,8 @@
     <string name="set_pin_title">Set a PIN</string>
     <string name="enter_pin_hint">4+ digit PIN</string>
     <string name="confirm_pin_hint">Confirm PIN</string>
+    <string name="enter_current_pin_title">Enter your current PIN</string>
+    <string name="current_pin_hint">Current PIN</string>
     <string name="pin_mismatch">PINs don\'t match</string>
     <string name="pin_too_short">PIN must be at least 4 digits</string>
     <string name="unlock_title">Enter PIN</string>
@@ -217,6 +219,7 @@
         <item quantity="one">%1$d note moved to trash</item>
         <item quantity="other">%1$d notes moved to trash</item>
     </plurals>
+    <string name="import_nothing_new">No new notes to import</string>
     <plurals name="import_success">
         <item quantity="one">%1$d note imported</item>
         <item quantity="other">%1$d notes imported</item>

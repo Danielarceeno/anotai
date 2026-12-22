@@ -51,7 +51,7 @@ class SearchActivity : LockGuardedActivity() {
                 intent.putExtra(NoteEditorActivity.EXTRA_NOTE_ID, note.id)
                 startActivity(intent)
             },
-            onTogglePin = { note -> lifecycleScope.launch { repository.update(note.copy(pinned = !note.pinned)) } }
+            onTogglePin = { note -> lifecycleScope.launch { repository.edit(note.id) { it.copy(pinned = !note.pinned) } } }
         )
         binding.recyclerView.layoutManager = LinearLayoutManager(this)
         binding.recyclerView.adapter = adapter

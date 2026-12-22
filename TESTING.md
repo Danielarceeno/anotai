@@ -36,17 +36,25 @@ library).
 | `data/ChecklistItemTest` | `countDone` matches a full `parse` + count, on mixed/empty/blank-line input |
 | `data/NoteRepositoryTest` | `escapeLikePattern` -- `%`/`_`/`\` escaping for the FTS5-backed search |
 | `data/RecurrenceUtilsTest` | Every `Note.REPEAT_*` mode's `occursOn`, plus `nextOccurrenceOnOrAfter` (what schedules a recurring note's exact-time alarm) |
+| **`data/DayMathTest`** | Day stepping across DST; `nextMidnight` (when the widgets move to the new day) at month/year ends, at exactly midnight, on 23h/25h days, on a day whose 00:00 is skipped, and swept over a whole year in zones that change clocks around midnight |
 | `data/RemindersCacheTest` | TTL reuse and `invalidate()` forcing a re-fetch |
 | `data/drive/DriveBackupHelperTest` | `mergeByUuid`: newer-wins conflicts, tombstone drops (both directions -- locally deleted and cross-device deleted), duplicate-within-one-backup dedup |
+| `data/BackupRefsTest` | A received note's folder is resolved by name and its photo to a path of this device's own; what an older backup doesn't mention never overwrites the local value; unsafe file names are refused |
+| `data/drive/RestoreWinsOverTombstoneTest` | A note restored from the trash outlives copies of its tombstone, including same-millisecond undo and clock skew |
 | `data/BrazilianHolidaysTest` | Fixed and Easter-derived (Carnaval, Sexta-feira Santa, Corpus Christi) holidays against the real public calendar for two different years; per-year memoization doesn't leak a stale date across years |
 | `ui/NotesSortPrefsTest` | Each sort mode's ordering, pinned-always-first |
 | `security/PasswordHasherTest` | PBKDF2 hashing (shared by the app PIN and per-note passwords) is deterministic for the same secret+salt, rejects a wrong secret, and hex round-trips |
+| `security/InactivityTimerTest` | Auto-lock counts from the last activity, not the unlock; activity never reopens an expired or never-unlocked session; the 0 and "never" settings |
+| `data/NoteEditsTest` | A user edit bumps `modifiedDate` so it wins `mergeByUuid` on another device (even against a clock running ahead); a no-op edit writes nothing |
+| `data/BackupImportTest` | Matching an imported JSON backup against local notes: no duplicates, newer copy wins, trashed/permanently deleted notes come back and survive the next merge, backups without uuids |
 | **`data/RecurrenceUtilsEdgeCasesTest`** | Leap years (Feb 29), day-31 monthly anchors in short months, a 5th-weekday-of-month anchor skipping a 4-occurrence month, the year boundary, three timezones, Auckland's DST spring-forward transition, and the (documented, not fixed) first-business-day-doesn't-know-about-holidays limitation |
 | **`data/RecurrenceUtilsPropertyTest`** *(Kotest property)* | Daily/weekly/biweekly/every-weekday invariants against many randomized day offsets; no mode ever occurs before its own due date |
 | **`data/BrazilianHolidaysMultiYearTest`** | 2024 (leap, Easter in March), 2027 (non-leap, Easter in March), 2028 (leap, Easter in April) -- against each year's real public Easter date, with the dependent moveable holidays computed in-test via `Calendar.add`, not hand-worked-out |
 | **`data/drive/MergeByUuidPropertyTest`** *(Kotest property)* | Idempotency, never duplicates a uuid, never loses a note present on either side (unless tombstoned), newer-copy-always-wins, and the tombstone-vs-later-edit interaction -- against many randomized local/remote/tombstone combinations |
 | **`data/EscapeLikePatternEdgeCasesTest`** | Quotes/emoji/accented characters pass through unescaped; 1-2 character terms unchanged; a lone wildcard still escaped; a very long string escaped in full |
 | **`data/ChecklistItemEdgeCasesTest`** | Leading/trailing/consecutive blank lines, whitespace-only lines, a line with no recognized prefix (fallback to plain unchecked), mixed prefixed/unprefixed lines, full serialize-then-parse round trip |
+| **`data/ChecklistItemPendingTest`** | `ChecklistItem.withPending`: text left in the "add item" row is saved once, however many times the screen is saved; blank text adds nothing |
+| **`data/AppDatabaseMigrationPolicyTest`** | Every schema version from 7 up to the latest exported one has a migration to the next, and only 1-6 may be wiped -- a version bump without its migration fails here |
 
 ## Instrumented tests (`app/src/androidTest/`)
 
@@ -78,10 +86,14 @@ library).
 | `SecurityLockFlowTest` | Wrong PIN shows the error and stays locked; correct PIN unlocks (`LockState`) |
 | **`ReminderNotifierOpensCalendarDayTest`** *(new, replaces `ReminderNotifierSingleNoteOpensNoteTest`)* | Tapping the daily reminder notification always opens the calendar's day dialog, never a note's own editor -- true whether one note or several are due (the behavior this guards was reverted this session) |
 | `WidgetProvidersRegisteredTest` | All four widget providers (the resizable one + the new 1x1 / 2x2 list / 2x2 summary) are actually installed and parse a non-zero size from their `appwidget-provider` XML |
+| **`WidgetDayChangeTest`** | The widgets' midnight alarm is armed by placing a date widget and cancelled by removing the last one; its receiver is registered (not exported) for boot, app update, clock and time-zone changes |
 | **`SettingsHolidaysToggleTest`** *(new)* | The "Show Brazilian holidays" switch is off by default and persists through `CalendarPrefs` when flipped |
 | **`SettingsOverdueHighlightToggleTest`** *(new)* | The "Highlight overdue tasks" switch is *on* by default (pre-existing behavior being made optional, not a new opt-in) and persists through `CalendarPrefs` when flipped |
 | **`SettingsSetPinDialogTest`** | `showSetPinDialog`'s own validation: too-short PIN, mismatched confirmation, a valid PIN enables the lock and (checked against the raw `SharedPreferences` file) is genuinely salted -- same PIN set twice hashes differently |
-| **`SettingsChangeAndRemovePinTest`** | Changing the PIN invalidates the old one and accepts the new one; turning the switch off clears `SecurityPrefs` and hides `changePinRow` |
+| **`SettingsChangeAndRemovePinTest`** | Changing the PIN or turning the switch off asks for the current PIN first: the right one goes through, a wrong one shows an error, and cancelling leaves the PIN and the switch as they were |
+| **`ChecklistPendingItemTest`** | Text left unsubmitted in the checklist's "add item" row is saved once across leaving, pausing/resuming, submitting afterwards and rotation; blank text saves nothing |
+| **`AppDatabaseMissingMigrationTest`** | A missing migration, or a database from a newer build, makes opening fail with the data intact instead of wiping it; versions 1-6 are still wiped |
+| **`SecureFlagTest`** | `FLAG_SECURE` follows the PIN setting on the notes list and calendar, and is set in the editor for a note with its own password even with no PIN |
 | **`NoteFormattingTest`** | Bold/italic/underline round-trip through `Html.toHtml`/`fromHtml`; toggling the same style twice removes it; no-selection is a no-op; malformed HTML doesn't crash; `plainText()` strips tags only when formatted |
 | **`NoteColorsTest`** | `isLight`'s true/false boundary on real swatches; `pressColor` lightens every channel and saturates at white; `resolveArgb` prefers a note's custom color over its palette index; `colorResFor` clamps out-of-range indices |
 | **`ShareImageHelperTest`** | Text, checklist, long, and blank-title notes all render to a non-empty file with a valid, readable `FileProvider` `Uri` |
@@ -95,9 +107,13 @@ library).
 | **`NotificationTapOpensCalendarDayTest`** | An actual tap on the real, posted notification (via UiAutomator, through the system shade) opens today's day dialog with that note in it |
 | **`NoteEditorRotationTest`** *(new, Fase 4)* | A config change (rotation) while editing a brand-new, never-yet-saved text or checklist note keeps what was typed and inserts exactly one row for it, never two (regression guard -- see Session 11's bug writeup below); recreating an *already-saved* note twice in a row still doesn't duplicate it either |
 | **`DriveSyncNowIntegrationTest`** *(new, Fase 5)* | `DriveBackupHelper.syncNow` against a real Room database (not just `mergeByUuid`'s pure logic): first sync with no remote backup yet, a no-op resync doesn't duplicate anything, a newer remote copy actually updates the local row, a cross-device tombstone actually trashes the local row, and a remote failure (corrupted file / network error) propagates instead of silently dropping local data |
+| `BackupPortabilityTest` | Folder and photo reach "another device" (database and photos wiped) through both the manual export and a sync; older backups still import; a truncated file leaves nothing behind; a failed photo download is retried by a later sync |
 | **`DriveBackupWorkerTest`** *(new, Fase 5)* | `DriveBackupWorker.doWork()` via `TestListenableWorkerBuilder`: nobody signed in to Drive succeeds without attempting a sync (real, no seam needed); a successful sync succeeds; a failed sync asks WorkManager to retry |
 | **`DriveBackupScheduleTest`** *(new, Fase 5)* | `schedulePeriodicBackup`/`triggerImmediateBackup` actually enqueue the unique work request they document enqueueing (via the real, test-mode `WorkManager`), including the network constraint and `triggerImmediateBackup`'s replace-not-stack behavior when called repeatedly |
 | **`LockGuardedActivityTest`** *(new, Fase 6)* | Regression guard for the app-wide PIN lock bypass (see Session 13's bug writeup below): launching the exported `SearchActivity` directly while locked opens the lock screen instead of showing notes; an already-open `NoteEditorActivity` locks on the next `onResume` once the auto-lock window elapses, not just on a fresh launch |
+| `LockGuardedActivityTest` *(extended)* | Plus: touching, typing in and leaving a guarded screen each restart the auto-lock window, and none of them reopens an expired one (driven by `LockState.clockForTesting`, a testability seam) |
+| `NoteEditPropagationTest` | Pinning from the notes list, the calendar dialog's checkboxes and deleting a folder all bump `modifiedDate` in the real DB |
+| `ImportBackupTest` | Importing real JSON into the real DB twice, over a newer/older copy and over a trashed note, including the Drive sync that follows |
 | **`DatabaseEncryptionAtRestTest`** *(new, Fase 6)* | The real on-disk SQLCipher database file can't be opened or queried by a plain, unencrypted SQLite reader; a note's plaintext title/body never show up as raw bytes in that file (checked after a forced WAL checkpoint); the DB passphrase itself never appears in plain text in its own (`EncryptedSharedPreferences`-backed) prefs file |
 | **`StrictModeMainThreadIOTest`** *(new, Fase 7)* | A normal `CalendarActivity` launch and opening today's day dialog does no disk-write or network I/O on the main thread (`penaltyDeath`, installed on the main thread itself) -- `detectDiskReads()` deliberately left out, see the test's own doc for why |
 | **`SearchFtsAtScaleTest`** *(new, Fase 7)* | With 10k notes in the table: FTS5 search still goes through the `notes_fts` index (not a full scan of the real `notes` table, confirmed via `EXPLAIN QUERY PLAN`) and finds a match well within a generous soft time budget |
@@ -331,6 +347,11 @@ alongside a behavior fix:
   `NotePasswordLockTest` wait deterministically for the off-main-thread password check instead of
   polling/sleeping for however long PBKDF2 happens to take. No-op unless a test registers it via
   `IdlingRegistry`.
+- **`SettingsActivity.pinCheckIdlingResource`** (`CountingIdlingResource`) -- same as above, for the
+  off-main-thread check of the current PIN, used by `SettingsChangeAndRemovePinTest`.
+- **`AppDatabase.applyMigrationPolicy`/`ALL_MIGRATIONS`/`VERSIONS_WITHOUT_MIGRATION_PATH`** --
+  `@VisibleForTesting` rather than `private`, so tests can open a throwaway database with the real
+  policy, minus one migration, without touching the app's own database singleton.
 - **`NoteEditorActivity.saveRaceHookForTesting`** (nullable suspend hook) -- lets
   `NoteEditorSaveRaceTest` force a window where the Activity is destroyed while `saveIfNeeded()`'s
   background save is still in flight. Null (no-op) outside that one test.

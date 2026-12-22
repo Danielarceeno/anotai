@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import java.io.File
 import java.util.UUID
@@ -165,6 +166,27 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        @androidx.annotation.VisibleForTesting
+        val ALL_MIGRATIONS = arrayOf<Migration>(
+            MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11,
+            MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15
+        )
+
+        /** Versions from before the migration chain starts: there has never been a way to upgrade
+         *  these, so they are still wiped. Never add a version here to get past a missing
+         *  migration -- write the migration. */
+        @androidx.annotation.VisibleForTesting
+        val VERSIONS_WITHOUT_MIGRATION_PATH = intArrayOf(1, 2, 3, 4, 5, 6)
+
+        /** Deliberately not a plain `fallbackToDestructiveMigration()`: that silently erases every
+         *  note if a migration is ever forgotten, or if an older build is installed over a newer
+         *  database. With this, Room throws in both cases and leaves the file as it was. */
+        @androidx.annotation.VisibleForTesting
+        fun RoomDatabase.Builder<AppDatabase>.applyMigrationPolicy(
+            migrations: Array<Migration> = ALL_MIGRATIONS
+        ): RoomDatabase.Builder<AppDatabase> =
+            addMigrations(*migrations).fallbackToDestructiveMigrationFrom(*VERSIONS_WITHOUT_MIGRATION_PATH)
+
         fun getInstance(context: Context): AppDatabase =
             instance ?: synchronized(this) {
                 instance ?: buildDatabase(context.applicationContext).also { instance = it }
@@ -181,9 +203,8 @@ abstract class AppDatabase : RoomDatabase() {
 
             return Room.databaseBuilder(context, AppDatabase::class.java, DB_NAME)
                 .openHelperFactory(SupportFactory(SQLiteDatabase.getBytes(passphrase)))
-                .addMigrations(MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15)
+                .applyMigrationPolicy()
                 .addCallback(ftsCallback)
-                .fallbackToDestructiveMigration()
                 .build()
         }
 
@@ -210,8 +231,7 @@ abstract class AppDatabase : RoomDatabase() {
                 dbFile.copyTo(context.getDatabasePath(legacyName), overwrite = true)
 
                 val legacyDb = Room.databaseBuilder(context, AppDatabase::class.java, legacyName)
-                    .addMigrations(MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15)
-                    .fallbackToDestructiveMigration()
+                    .applyMigrationPolicy()
                     .build()
                 val (folders, notes) = runBlocking {
                     legacyDb.folderDao().getAll() to

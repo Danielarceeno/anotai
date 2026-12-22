@@ -2,7 +2,6 @@ package com.example.notepad.widget
 
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
-import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -18,7 +17,7 @@ import com.example.notepad.ui.NoteEditorActivity
  * open today, a small "+" to add a note -- built by the exact same [TodayNotesWidgetProvider
  * .buildCompactViews], not a duplicated copy of that layout logic.
  */
-class TodayNotes1x1WidgetProvider : AppWidgetProvider() {
+class TodayNotes1x1WidgetProvider : DateWidgetProvider() {
 
     override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
         appWidgetIds.forEach { updateWidget(context, appWidgetManager, it) }

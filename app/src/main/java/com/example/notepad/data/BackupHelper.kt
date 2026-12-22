@@ -2,19 +2,39 @@ package com.example.notepad.data
 
 import android.content.Context
 import android.net.Uri
+import android.util.Base64
+import android.util.Base64OutputStream
+import android.util.JsonReader
+import android.util.JsonToken
+import java.io.File
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 
 /** Plain-JSON export/import of every active note, for manual backups and Google Drive sync
- *  (see [com.example.notepad.data.drive.DriveBackupHelper]) -- no sync server involved either way. */
+ *  (see [com.example.notepad.data.drive.DriveBackupHelper]) -- no sync server involved either way.
+ *
+ *  "folderName" and "imageName" are what a receiving device goes by (see [PortableRefs]).
+ *  "folderId" and "imagePath" are still written for older app versions, which know nothing else.
+ *  Photo contents are embedded ("imageData") only in the manual export; Drive keeps them as
+ *  separate files, so its JSON -- read and rewritten whole on every sync -- stays small. */
 object BackupHelper {
 
-    fun toJson(notes: List<Note>): String = toJsonArray(notes).toString(2)
+    /** [folderNames] maps this device's folder ids to names. */
+    fun toJson(notes: List<Note>, folderNames: Map<Long, String> = emptyMap()): String =
+        toJsonArray(notes, folderNames).toString(2)
 
-    private fun toJsonArray(notes: List<Note>): JSONArray {
+    private fun toJsonArray(notes: List<Note>, folderNames: Map<Long, String>): JSONArray {
         val array = JSONArray()
-        notes.forEach { note ->
-            array.put(
+        notes.forEach { array.put(noteToJson(it, folderNames)) }
+        return array
+    }
+
+    private fun noteToJson(note: Note, folderNames: Map<Long, String>): JSONObject =
                 JSONObject().apply {
                     put("title", note.title)
                     put("body", note.body)
@@ -36,22 +56,40 @@ object BackupHelper {
                     put("passwordHash", note.passwordHash)
                     put("passwordSalt", note.passwordSalt)
                     put("customColorArgb", note.customColorArgb ?: JSONObject.NULL)
+                    // Left out (= "doesn't say") if the id matches no folder here.
+                    val folderName = if (note.folderId == 0L) "" else folderNames[note.folderId]
+                    if (folderName != null) put("folderName", folderName)
+                    put("imageName", BackupRefs.photoName(note.imagePath))
                 }
-            )
-        }
-        return array
-    }
 
-    /** Returns null if [text] isn't JSON this function could have produced. */
-    fun fromJson(text: String): List<Note>? = try {
+    /** Returns null if [text] isn't JSON this function could have produced. The notes come back
+     *  with no folder or photo: those need [localize]. */
+    fun fromJson(text: String): List<Note>? = parseNotes(text)?.map { it.first }
+
+    private fun parseNotes(text: String): List<Pair<Note, PortableRefs>>? = try {
         val array = JSONArray(text)
         (0 until array.length()).map { i ->
             val obj = array.getJSONObject(i)
+            noteFromJson(obj, i) to refsFromJson(obj)
+        }
+    } catch (e: Exception) {
+        null
+    }
+
+    private fun refsFromJson(obj: JSONObject) = PortableRefs(
+        folderName = if (obj.has("folderName")) obj.getString("folderName") else null,
+        // An older version's imagePath still names the photo, even though its directory is
+        // meaningless here. Blank says nothing: those versions blank it when the file is missing.
+        photoName = if (obj.has("imageName")) obj.getString("imageName")
+            else BackupRefs.photoName(obj.optString("imagePath", "")).ifEmpty { null }
+    )
+
+    /** [i] is the note's position in the file (see [BackupImport.legacyUuid]). */
+    private fun noteFromJson(obj: JSONObject, i: Int): Note =
             Note(
                 title = obj.getString("title"),
                 body = obj.getString("body"),
                 isFormatted = obj.optBoolean("isFormatted", false),
-                folderId = obj.optLong("folderId", 0L),
                 colorIndex = obj.optInt("colorIndex", 0),
                 type = obj.optInt("type", Note.TYPE_TEXT),
                 dueDate = obj.optLong("dueDate", 0L),
@@ -62,22 +100,44 @@ object BackupHelper {
                 completed = obj.optBoolean("completed", false),
                 completedDates = obj.optString("completedDates", ""),
                 pinned = obj.optBoolean("pinned", false),
-                imagePath = obj.optString("imagePath", ""),
                 modifiedDate = obj.optLong("modifiedDate", System.currentTimeMillis()),
                 // Older backups (pre-merge support) won't have a uuid; give each such note its
-                // own random one rather than leaving it blank, so it merges as "new" instead of
-                // every pre-upgrade note colliding on the same empty-string uuid.
-                uuid = obj.optString("uuid").ifBlank { java.util.UUID.randomUUID().toString() },
+                // own rather than leaving it blank, so it merges as "new" instead of every
+                // pre-upgrade note colliding on the same empty-string uuid. Repeatable, not
+                // random, so importing the same old file again recognizes its own notes.
+                uuid = obj.optString("uuid").ifBlank { BackupImport.legacyUuid(obj.toString(), i) },
                 passwordHash = obj.optString("passwordHash", ""),
                 passwordSalt = obj.optString("passwordSalt", ""),
                 customColorArgb = if (obj.isNull("customColorArgb")) null else obj.optInt("customColorArgb")
             )
-        }
-    } catch (e: Exception) {
-        null
-    }
 
-    data class BackupData(val notes: List<Note>, val tombstones: Map<String, Long>)
+    /** [refs] is keyed by [Note.uuid]. */
+    data class BackupData(
+        val notes: List<Note>,
+        val tombstones: Map<String, Long>,
+        val refs: Map<String, PortableRefs> = emptyMap()
+    )
+
+    fun imagesDir(context: Context): File = File(context.filesDir, "images")
+
+    private val folderMutex = Mutex()
+
+    /** Gives a note received from a backup this device's own folder id (creating the folder if
+     *  there's none by that name) and photo path. [existing] is the row it's about to replace. */
+    suspend fun localize(context: Context, note: Note, refs: PortableRefs?, existing: Note?): Note =
+        withContext(Dispatchers.IO) {
+            val folderName = refs?.folderName
+            val folderDao = AppDatabase.getInstance(context).folderDao()
+            // Locked so a sync and an import running together don't both create the same folder.
+            val folderId = folderMutex.withLock {
+                BackupRefs.folderId(folderName, existing, folderDao.getAll())
+                    ?: folderDao.insert(Folder(name = folderName.orEmpty()))
+            }
+            note.copy(
+                folderId = folderId,
+                imagePath = BackupRefs.imagePath(refs?.photoName, note.uuid, existing, imagesDir(context))
+            )
+        }
 
     /** Same note fields as [toJson], plus each device's deletion tombstones (uuid ->
      *  [NoteTombstone.deletedAt]) -- used only for the Google Drive backup file (see
@@ -86,13 +146,17 @@ object BackupHelper {
      *  while the deletion happened (see [NoteTombstone]'s doc for why a local-only tombstone
      *  wasn't enough for that case). Local manual export/import still use the plain array
      *  [toJson]/[fromJson] above. */
-    fun toJsonWithTombstones(notes: List<Note>, tombstones: Map<String, Long>): String {
+    fun toJsonWithTombstones(
+        notes: List<Note>,
+        tombstones: Map<String, Long>,
+        folderNames: Map<Long, String> = emptyMap()
+    ): String {
         val tombstoneArray = JSONArray()
         tombstones.forEach { (uuid, deletedAt) ->
             tombstoneArray.put(JSONObject().apply { put("uuid", uuid); put("deletedAt", deletedAt) })
         }
         return JSONObject().apply {
-            put("notes", toJsonArray(notes))
+            put("notes", toJsonArray(notes, folderNames))
             put("tombstones", tombstoneArray)
         }.toString(2)
     }
@@ -103,10 +167,10 @@ object BackupHelper {
     fun fromJsonWithTombstones(text: String): BackupData? {
         return try {
             if (text.trimStart().startsWith("[")) {
-                fromJson(text)?.let { BackupData(it, emptyMap()) }
+                parseNotes(text)?.let { backupData(it, emptyMap()) }
             } else {
                 val obj = JSONObject(text)
-                val notes = fromJson(obj.getJSONArray("notes").toString()) ?: return null
+                val notes = parseNotes(obj.getJSONArray("notes").toString()) ?: return null
                 val tombstones = mutableMapOf<String, Long>()
                 val tombstoneArray = obj.optJSONArray("tombstones")
                 if (tombstoneArray != null) {
@@ -115,23 +179,118 @@ object BackupHelper {
                         tombstones[t.getString("uuid")] = t.getLong("deletedAt")
                     }
                 }
-                BackupData(notes, tombstones)
+                backupData(notes, tombstones)
             }
         } catch (e: Exception) {
             null
         }
     }
 
-    fun export(context: Context, uri: Uri, notes: List<Note>) {
-        context.contentResolver.openOutputStream(uri)?.use { out ->
-            out.write(toJson(notes).toByteArray())
+    private fun backupData(parsed: List<Pair<Note, PortableRefs>>, tombstones: Map<String, Long>) =
+        BackupData(parsed.map { it.first }, tombstones, parsed.associate { (note, refs) -> note.uuid to refs })
+
+    /** Same format as [toJson] plus each photo's contents, written straight to the file one note
+     *  at a time: all of them together as one string could exhaust the app's memory. */
+    suspend fun export(context: Context, uri: Uri, notes: List<Note>) = withContext(Dispatchers.IO) {
+        val folderNames = AppDatabase.getInstance(context).folderDao().getAll().associate { it.id to it.name }
+        context.contentResolver.openOutputStream(uri)?.use { stream ->
+            val out = stream.buffered()
+            fun write(text: String) = out.write(text.toByteArray())
+            write("[")
+            notes.forEachIndexed { i, note ->
+                write(if (i == 0) "\n" else ",\n")
+                val json = noteToJson(note, folderNames).toString()
+                val photo = File(note.imagePath)
+                if (note.imagePath.isNotBlank() && photo.isFile) {
+                    // Reopens the object to append one more field; base64 needs no JSON escaping.
+                    write(json.dropLast(1) + ",\"imageData\":\"")
+                    Base64OutputStream(out, Base64.NO_WRAP or Base64.NO_CLOSE).use { encoder ->
+                        photo.inputStream().use { it.copyTo(encoder) }
+                    }
+                    write("\"}")
+                } else {
+                    write(json)
+                }
+            }
+            write("\n]")
+            out.flush()
+        }
+        Unit
+    }
+
+    /** Returns null if [uri] isn't a file [export] (any version of it) or the Drive backup could
+     *  have produced. The returned notes are ready to store: folders exist and photos are already
+     *  on disk. */
+    suspend fun import(context: Context, uri: Uri): List<Note>? = withContext(Dispatchers.IO) {
+        val noteDao = AppDatabase.getInstance(context).noteDao()
+        val writtenPhotos = mutableListOf<File>()
+        try {
+            val parsed = mutableListOf<Pair<Note, PortableRefs>>()
+            val input = context.contentResolver.openInputStream(uri) ?: return@withContext null
+            JsonReader(input.bufferedReader()).use { reader ->
+                for ((i, obj) in noteObjects(reader).withIndex()) {
+                    val note = noteFromJson(obj, i)
+                    val refs = refsFromJson(obj)
+                    parsed.add(note to refs)
+                    val imageData = obj.optString("imageData", "")
+                    val photoName = refs.photoName
+                    if (imageData.isEmpty() || photoName == null) continue
+                    val existing = noteDao.getByUuid(note.uuid)
+                    if (isSuperseded(note, existing)) continue
+                    val dest = BackupRefs.photoFile(imagesDir(context), note.uuid, photoName) ?: continue
+                    val path = BackupRefs.imagePath(photoName, note.uuid, existing, imagesDir(context))
+                    if (path == dest.path && !dest.exists()) {
+                        BackupRefs.writePhoto(dest) { it.write(Base64.decode(imageData, Base64.DEFAULT)) }
+                        writtenPhotos.add(dest)
+                    }
+                }
+            }
+            // Only once the whole file has proved readable, so a bad one leaves no folders behind.
+            parsed.map { (note, refs) ->
+                val existing = noteDao.getByUuid(note.uuid)
+                if (existing != null && isSuperseded(note, existing)) {
+                    note.copy(folderId = existing.folderId, imagePath = existing.imagePath)
+                } else {
+                    localize(context, note, refs, existing)
+                }
+            }
+        } catch (e: Exception) {
+            writtenPhotos.forEach { it.delete() }
+            if (e is CancellationException) throw e
+            null
         }
     }
 
-    /** Returns null if [uri] isn't a file this function could have produced. */
-    fun import(context: Context, uri: Uri): List<Note>? {
-        val text = context.contentResolver.openInputStream(uri)?.use { it.readBytes().decodeToString() }
-            ?: return null
-        return fromJson(text)
+    /** This device already has the same or a newer version of [note], so its folder and photo
+     *  must not leave anything new behind. */
+    private fun isSuperseded(note: Note, existing: Note?) =
+        existing != null && existing.modifiedDate >= note.modifiedDate
+
+    /** Reads one note at a time, so only one photo is ever in memory. Accepts the plain array and
+     *  the Drive format's object with a "notes" array. */
+    private fun noteObjects(reader: JsonReader): Sequence<JSONObject> = sequence {
+        reader.isLenient = true // like JSONArray's own parser
+        if (reader.peek() == JsonToken.BEGIN_OBJECT) {
+            reader.beginObject()
+            while (reader.nextName() != "notes") reader.skipValue() // throws if there is none
+        }
+        reader.beginArray()
+        while (reader.hasNext()) {
+            val obj = JSONObject()
+            reader.beginObject()
+            while (reader.hasNext()) {
+                val name = reader.nextName()
+                when (reader.peek()) {
+                    JsonToken.BOOLEAN -> obj.put(name, reader.nextBoolean())
+                    // Numbers too: JSONObject's getters convert from strings.
+                    JsonToken.STRING, JsonToken.NUMBER -> obj.put(name, reader.nextString())
+                    JsonToken.NULL -> { reader.nextNull(); obj.put(name, JSONObject.NULL) }
+                    else -> reader.skipValue()
+                }
+            }
+            reader.endObject()
+            yield(obj)
+        }
+        reader.endArray()
     }
 }

@@ -1,8 +1,11 @@
 package com.example.notepad.data.drive
 
 import android.content.Context
+import com.example.notepad.data.AppDatabase
 import com.example.notepad.data.BackupHelper
+import com.example.notepad.data.BackupRefs
 import com.example.notepad.data.Note
+import com.example.notepad.data.PortableRefs
 import com.google.android.gms.auth.api.signin.GoogleSignIn
 import com.google.android.gms.auth.api.signin.GoogleSignInAccount
 import com.google.android.gms.auth.api.signin.GoogleSignInClient
@@ -10,6 +13,7 @@ import com.google.android.gms.auth.api.signin.GoogleSignInOptions
 import com.google.android.gms.common.api.Scope
 import com.google.api.client.googleapis.extensions.android.gms.auth.GoogleAccountCredential
 import com.google.api.client.http.ByteArrayContent
+import com.google.api.client.http.FileContent
 import com.google.api.client.http.javanet.NetHttpTransport
 import com.google.api.client.json.gson.GsonFactory
 import com.google.api.services.drive.Drive
@@ -25,9 +29,13 @@ import androidx.work.WorkManager
 import com.example.notepad.data.NoteRepository
 import com.example.notepad.notification.NoteReminderScheduler
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import java.io.File
+import java.io.IOException
 import java.util.concurrent.TimeUnit
 
 /**
@@ -41,9 +49,13 @@ import java.util.concurrent.TimeUnit
  * now" / "restore backup" flows both call [mergeByUuid] against whatever's currently in Drive
  * before writing anything, so two devices that each added different notes since the last sync
  * both end up with the union instead of one silently overwriting the other.
+ *
+ * Attached photos sit next to it, one Drive file each, named after the note's uuid and the photo's
+ * file name. They never change once uploaded, so a sync only transfers the ones a side is missing.
  */
 object DriveBackupHelper {
     private const val BACKUP_FILE_NAME = "anotai-backup.json"
+    private const val PHOTO_PREFIX = "photo-"
     private const val APP_NAME = "Anotaí"
     private const val PERIODIC_WORK_NAME = "drive_periodic_backup"
     private const val IMMEDIATE_WORK_NAME = "drive_immediate_backup"
@@ -201,6 +213,9 @@ object DriveBackupHelper {
     interface DriveRemoteStore {
         suspend fun restore(): BackupHelper.BackupData?
         suspend fun backup(notes: List<Note>, tombstones: Map<String, Long>)
+
+        /** Downloads a note's photo into [dest]; false if the remote doesn't have it. */
+        suspend fun fetchPhoto(uuid: String, photoName: String, dest: File): Boolean = false
     }
 
     private class RealDriveRemoteStore(
@@ -210,6 +225,19 @@ object DriveBackupHelper {
         override suspend fun restore() = DriveBackupHelper.restore(context, account)
         override suspend fun backup(notes: List<Note>, tombstones: Map<String, Long>) =
             DriveBackupHelper.backup(context, account, notes, tombstones)
+
+        private var photoIds: Map<String, String>? = null
+
+        override suspend fun fetchPhoto(uuid: String, photoName: String, dest: File): Boolean =
+            withContext(Dispatchers.IO) {
+                val service = driveService(context, account)
+                val ids = photoIds ?: listPhotos(service).also { photoIds = it }
+                val fileId = ids[photoDriveName(uuid, photoName)] ?: return@withContext false
+                BackupRefs.writePhoto(dest) { out ->
+                    service.files().get(fileId).executeMediaAsInputStream().use { it.copyTo(out) }
+                }
+                true
+            }
     }
 
     /**
@@ -252,12 +280,14 @@ object DriveBackupHelper {
                 // the same merge trashed, so it under-reported -- or went negative -- whenever a
                 // sync both brought notes in and applied another device's deletions.
                 addedCount = result.notes.count { it.id == 0L }
-                applyMergeResult(context, repository, local, result)
-                result.notes
+                applyMergeResult(context, repository, local, result, remoteData.refs)
             } else {
                 local
             }
             remoteStore.backup(merged, repository.getTombstones())
+            // After the upload: downloads can be slow, and another device's sync landing between
+            // the restore and the backup above is what this shouldn't make more likely.
+            fetchMissingPhotos(context, repository, merged, remoteStore)
             SyncResult(merged, addedCount, hadRemoteBackup = remoteData != null)
         }
 
@@ -267,29 +297,77 @@ object DriveBackupHelper {
      *  skipped: on a typical sync that's nearly all of them, and each [NoteRepository.update]
      *  costs a write transaction, a paged-list invalidation and a refresh of every home-screen
      *  widget. [MergeResult.locallyDeletedIds] are trashed too -- notes this device still had
-     *  active, but that the merge found a newer tombstone for from another device. */
+     *  active, but that the merge found a newer tombstone for from another device.
+     *
+     *  Returns the merged notes as stored here: a remote note's folder and photo are only turned
+     *  into local ones (see [BackupHelper.localize]) at this point, for the notes that won. */
     private suspend fun applyMergeResult(
         context: Context,
         repository: NoteRepository,
         local: List<Note>,
-        result: MergeResult
-    ) {
+        result: MergeResult,
+        refs: Map<String, PortableRefs>
+    ): List<Note> {
         val localById = local.associateBy { it.id }
-        for (note in result.notes) {
-            if (note.id != 0L && note == localById[note.id]) continue
-            val saved = if (note.id == 0L) note.copy(id = repository.insert(note)) else note.also { repository.update(it) }
+        val applied = result.notes.map { note ->
+            val localNote = localById[note.id]
+            if (note.id != 0L && note == localNote) return@map note
+            // [local] is only the active notes. One restored on another device is still a trashed
+            // row here: it has to be brought back, not inserted a second time beside it.
+            val existing = localNote ?: repository.getByUuid(note.uuid)
+            if (note.id == 0L && existing != null && existing.activeState == Note.ACTIVE &&
+                existing.modifiedDate >= note.modifiedDate
+            ) return@map existing // restored or added here while this sync was running
+            val localized = BackupHelper.localize(context, note, refs[note.uuid], existing)
+                .copy(id = existing?.id ?: 0L)
+            val saved = if (localized.id == 0L) {
+                localized.copy(id = repository.insert(localized))
+            } else {
+                localized.also { repository.update(it) }
+            }
             NoteReminderScheduler.schedule(context, saved)
+            saved
         }
         for (id in result.locallyDeletedIds) {
             repository.trashLocally(id)
             NoteReminderScheduler.cancel(context, id)
+        }
+        return applied
+    }
+
+    /** Downloads every photo a note refers to that isn't on this device: just received, left over
+     *  from an interrupted sync, or synced by an app version that only sent the path. A failure
+     *  doesn't fail the sync, since the notes themselves are already safe and the next one
+     *  tries again. */
+    private suspend fun fetchMissingPhotos(
+        context: Context,
+        repository: NoteRepository,
+        notes: List<Note>,
+        remoteStore: DriveRemoteStore
+    ) = withContext(Dispatchers.IO) {
+        for (note in notes) {
+            if (note.imagePath.isBlank() || File(note.imagePath).exists()) continue
+            val photoName = BackupRefs.photoName(note.imagePath)
+            val dest = BackupRefs.photoFile(BackupHelper.imagesDir(context), note.uuid, photoName) ?: continue
+            val available = try {
+                dest.exists() || remoteStore.fetchPhoto(note.uuid, photoName, dest)
+            } catch (e: IOException) {
+                break
+            }
+            if (!available || dest.path == note.imagePath) continue
+            // Re-read: the note may have been edited during the download. modifiedDate stays as it
+            // is, since where the file sits on this device isn't an edit.
+            val current = repository.getById(note.id) ?: continue
+            if (current.imagePath == note.imagePath) repository.update(current.copy(imagePath = dest.path))
         }
     }
 
     suspend fun backup(context: Context, account: GoogleSignInAccount, notes: List<Note>, tombstones: Map<String, Long>) {
         withContext(Dispatchers.IO) {
             val service = driveService(context, account)
-            val content = ByteArrayContent("application/json", BackupHelper.toJsonWithTombstones(notes, tombstones).toByteArray())
+            val folderNames = AppDatabase.getInstance(context).folderDao().getAll().associate { it.id to it.name }
+            val json = BackupHelper.toJsonWithTombstones(notes, tombstones, folderNames)
+            val content = ByteArrayContent("application/json", json.toByteArray())
             val existingId = findBackupFile(service)
             if (existingId != null) {
                 service.files().update(existingId, null, content).execute()
@@ -300,11 +378,54 @@ object DriveBackupHelper {
                 }
                 service.files().create(metadata, content).execute()
             }
+            // After the JSON, so photos (large, and what would hit a full Drive quota) never hold
+            // up the notes themselves.
+            uploadPhotos(service, notes)
         }
         prefs(context).edit()
             .putLong(KEY_LAST_SYNC_MILLIS, System.currentTimeMillis())
             .putInt(KEY_LAST_SYNC_NOTE_COUNT, notes.size)
             .apply()
+    }
+
+    /** Uploads the photos Drive doesn't have yet and deletes the ones no note uses any more. If
+     *  that ever removes one another device had only just uploaded, its next sync puts it back. */
+    private suspend fun uploadPhotos(service: Drive, notes: List<Note>) {
+        val onDrive = listPhotos(service)
+        val inUse = notes.filter { it.imagePath.isNotBlank() }
+            .associate { photoDriveName(it.uuid, BackupRefs.photoName(it.imagePath)) to File(it.imagePath) }
+        for ((driveName, file) in inUse) {
+            if (driveName in onDrive || !file.isFile) continue
+            currentCoroutineContext().ensureActive()
+            val metadata = com.google.api.services.drive.model.File().apply {
+                name = driveName
+                parents = listOf("appDataFolder")
+            }
+            service.files().create(metadata, FileContent("image/jpeg", file)).execute()
+        }
+        for ((driveName, id) in onDrive) {
+            if (driveName !in inUse) service.files().delete(id).execute()
+        }
+    }
+
+    private fun photoDriveName(uuid: String, photoName: String) = "$PHOTO_PREFIX$uuid-$photoName"
+
+    /** Drive file name -> file id of every uploaded photo. */
+    private fun listPhotos(service: Drive): Map<String, String> {
+        val photos = mutableMapOf<String, String>()
+        var pageToken: String? = null
+        do {
+            val page = service.files().list()
+                .setSpaces("appDataFolder")
+                .setQ("name contains '$PHOTO_PREFIX'")
+                .setFields("nextPageToken, files(id, name)")
+                .setPageSize(1000)
+                .setPageToken(pageToken)
+                .execute()
+            page.files?.forEach { photos[it.name] = it.id }
+            pageToken = page.nextPageToken
+        } while (pageToken != null)
+        return photos
     }
 
     /** Null means no backup file exists yet in Drive; distinct from a parse failure, which

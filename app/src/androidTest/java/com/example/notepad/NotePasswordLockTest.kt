@@ -5,7 +5,9 @@ import androidx.test.espresso.Espresso.onView
 import androidx.test.espresso.IdlingRegistry
 import androidx.test.espresso.action.ViewActions.click
 import androidx.test.espresso.action.ViewActions.typeText
+import androidx.test.espresso.assertion.ViewAssertions.doesNotExist
 import androidx.test.espresso.assertion.ViewAssertions.matches
+import androidx.test.espresso.matcher.RootMatchers.isPlatformPopup
 import androidx.test.espresso.matcher.ViewMatchers.isDisplayed
 import androidx.test.espresso.matcher.ViewMatchers.withId
 import androidx.test.espresso.matcher.ViewMatchers.withText
@@ -88,6 +90,27 @@ class NotePasswordLockTest {
         // check has finished and the UI update it drives has actually landed.
         onView(withId(R.id.notePasswordError)).check(matches(isDisplayed()))
         onView(withId(R.id.lockOverlay)).check(matches(isDisplayed()))
+    }
+
+    @Test
+    fun whileLocked_theMenuCannotRemoveThePasswordOrShare_untilUnlocked() {
+        onView(withId(R.id.overflowButton)).perform(click())
+        // Delete is still offered, which also proves the menu really is open.
+        onView(withText(R.string.menu_delete)).inRoot(isPlatformPopup()).check(matches(isDisplayed()))
+        for (hidden in listOf(R.string.action_remove_note_password, R.string.action_share, R.string.action_share_image)) {
+            onView(withText(hidden)).inRoot(isPlatformPopup()).check(doesNotExist())
+        }
+        androidx.test.espresso.Espresso.pressBack() // closes only the menu
+
+        onView(withId(R.id.notePasswordInput)).perform(typeText("letmein"))
+        closeSoftKeyboard()
+        onView(withId(R.id.unlockNoteButton)).perform(click())
+        onView(withId(R.id.bodyScroll)).check(matches(isDisplayed()))
+
+        onView(withId(R.id.overflowButton)).perform(click())
+        for (shown in listOf(R.string.action_remove_note_password, R.string.action_share, R.string.action_share_image)) {
+            onView(withText(shown)).inRoot(isPlatformPopup()).check(matches(isDisplayed()))
+        }
     }
 
     @Test

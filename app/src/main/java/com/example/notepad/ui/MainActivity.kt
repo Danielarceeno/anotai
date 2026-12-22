@@ -315,13 +315,8 @@ class MainActivity : LockGuardedActivity() {
                 .setItems(labels.toTypedArray()) { _, which ->
                     val targetFolderId = if (which == 0) 0L else folders[which - 1].id
                     val ids = selectedIds.toList()
-                    val loaded = adapter.snapshot().items
                     lifecycleScope.launch {
-                        ids.forEach { id ->
-                            (loaded.firstOrNull { it.id == id } ?: repository.getById(id))?.let { note ->
-                                repository.update(note.copy(folderId = targetFolderId))
-                            }
-                        }
+                        ids.forEach { id -> repository.edit(id) { it.copy(folderId = targetFolderId) } }
                     }
                     clearSelection()
                 }
@@ -348,7 +343,7 @@ class MainActivity : LockGuardedActivity() {
     }
 
     private fun togglePin(note: Note) {
-        lifecycleScope.launch { repository.update(note.copy(pinned = !note.pinned)) }
+        lifecycleScope.launch { repository.edit(note.id) { it.copy(pinned = !note.pinned) } }
     }
 
     private fun openEditor(noteId: Long?, type: Int) {

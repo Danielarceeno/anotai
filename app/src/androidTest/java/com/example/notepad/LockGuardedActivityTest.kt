@@ -2,8 +2,12 @@ package com.example.notepad
 
 import android.app.Activity
 import android.content.Intent
+import android.widget.EditText
 import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ActivityScenario
+import androidx.test.espresso.Espresso.onView
+import androidx.test.espresso.action.ViewActions.click
+import androidx.test.espresso.matcher.ViewMatchers.withId
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
@@ -14,7 +18,9 @@ import com.example.notepad.security.SecurityPrefs
 import com.example.notepad.ui.LockActivity
 import com.example.notepad.ui.NoteEditorActivity
 import com.example.notepad.ui.SearchActivity
+import java.util.concurrent.atomic.AtomicLong
 import org.junit.After
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -51,6 +57,7 @@ class LockGuardedActivityTest {
         // immediately for them too and sending them to the lock screen instead of what they
         // were actually testing.
         SecurityPrefs.setAutoLockMinutes(context, SecurityPrefs.DEFAULT_AUTO_LOCK_MINUTES)
+        LockState.clockForTesting = null
     }
 
     private fun currentlyResumedActivity(): Activity? {
@@ -121,6 +128,60 @@ class LockGuardedActivityTest {
                 "returning to an already-open note after the auto-lock window elapsed must show the lock screen",
                 pollUntilResumed(LockActivity::class.java)
             )
+        }
+    }
+
+    /** Opens the editor just after unlocking with a 5-minute window, on a clock the test drives.
+     *  [advanceMinutes] moves it forward. */
+    private fun withUnlockedEditor(block: (ActivityScenario<NoteEditorActivity>, advanceMinutes: (Int) -> Unit) -> Unit) {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val now = AtomicLong(1_000L)
+        LockState.clockForTesting = { now.get() }
+        SecurityPrefs.setPin(context, "1234")
+        SecurityPrefs.setAutoLockMinutes(context, 5)
+        LockState.markUnlocked()
+
+        val intent = Intent(context, NoteEditorActivity::class.java).apply {
+            putExtra(NoteEditorActivity.EXTRA_NOTE_TYPE, Note.TYPE_TEXT)
+        }
+        ActivityScenario.launch<NoteEditorActivity>(intent).use { scenario ->
+            block(scenario) { minutes -> now.addAndGet(minutes * 60_000L) }
+        }
+    }
+
+    /** Only unlocking used to refresh the auto-lock clock, so the app locked during active use. */
+    @Test
+    fun touchingTypingAndLeavingAGuardedScreen_eachRestartTheAutoLockWindow() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        withUnlockedEditor { scenario, advanceMinutes ->
+            advanceMinutes(4)
+            onView(withId(R.id.titleInput)).perform(click())
+            advanceMinutes(4)
+            assertFalse("a touch counts as activity", LockState.isLocked(context))
+
+            // What a soft keyboard does: edits the focused field with no key or touch event.
+            scenario.onActivity { it.findViewById<EditText>(R.id.titleInput).append("typed") }
+            advanceMinutes(4)
+            assertFalse("typing counts as activity", LockState.isLocked(context))
+
+            scenario.moveToState(Lifecycle.State.STARTED)
+            advanceMinutes(4)
+            assertFalse("the window restarts on leaving the screen", LockState.isLocked(context))
+            advanceMinutes(2)
+            assertTrue("and still runs out while away", LockState.isLocked(context))
+        }
+    }
+
+    @Test
+    fun activityAfterTheWindowElapsed_doesNotUnlock() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        withUnlockedEditor { scenario, advanceMinutes ->
+            advanceMinutes(6)
+            onView(withId(R.id.titleInput)).perform(click())
+            scenario.onActivity { it.findViewById<EditText>(R.id.titleInput).append("typed") }
+            scenario.moveToState(Lifecycle.State.STARTED)
+
+            assertTrue(LockState.isLocked(context))
         }
     }
 }

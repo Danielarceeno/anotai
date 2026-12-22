@@ -11,6 +11,7 @@ import com.example.notepad.R
 import com.example.notepad.data.DayMath
 import com.example.notepad.data.Note
 import com.example.notepad.databinding.ActivityReminderBinding
+import com.example.notepad.security.LockState
 import java.text.DateFormat
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -34,6 +35,18 @@ class ReminderActivity : AppCompatActivity() {
     private var repeatUntil: Long = 0L
     private var reminderTimeMinutes: Int = -1
     private var reminderEndTimeMinutes: Int = -1
+
+    /** Not a [LockGuardedActivity] (it shows no note content), but time spent here still counts
+     *  as using the app. */
+    override fun onUserInteraction() {
+        super.onUserInteraction()
+        LockState.markActive(this)
+    }
+
+    override fun onPause() {
+        super.onPause()
+        LockState.markActive(this)
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)

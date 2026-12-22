@@ -68,6 +68,7 @@ object DayNotesDialog {
         // were invisible -- still square at the window's own edge. A transparent window
         // background removes that layer entirely, letting the content view's own shape show.
         dialog.window?.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT))
+        dialog.window?.applySecureFlag(context)
 
         binding.prevDayButton.setOnClickListener {
             dialog.dismiss()

@@ -2,7 +2,6 @@ package com.example.notepad.widget
 
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
-import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -29,10 +28,13 @@ import java.util.Locale
  * to open" tile ([R.layout.widget_today_notes_compact]) instead of a list too cramped to read,
  * rather than offering only a single fixed-size layout.
  */
-class TodayNotesWidgetProvider : AppWidgetProvider() {
+class TodayNotesWidgetProvider : DateWidgetProvider() {
 
     override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
         appWidgetIds.forEach { updateWidget(context, appWidgetManager, it) }
+        // The adapter intent is the same as last time, so the launcher keeps its current rows
+        // unless told they're out of date: without this only the title moves to the new day.
+        appWidgetManager.notifyAppWidgetViewDataChanged(appWidgetIds, R.id.widgetListView)
     }
 
     /** Fired as the user drags a resize handle (and once right after placement), so the
@@ -57,16 +59,21 @@ class TodayNotesWidgetProvider : AppWidgetProvider() {
          *  2x2 list, a 2x2 "at a glance" summary, and the per-widget single-note picker), each a
          *  separately pickable widget rather than reachable only by resizing this one. */
         fun notifyNotesChanged(context: Context) {
+            refresh(context)
+            TodayNotes1x1WidgetProvider.refresh(context)
+            TodayNotes2x2WidgetProvider.refresh(context)
+            TodayNotesSummaryWidgetProvider.refresh(context)
+            PickedNoteWidgetProvider.refresh(context)
+        }
+
+        /** Only the widgets backed by this class; [notifyNotesChanged] covers all of them. */
+        fun refresh(context: Context) {
             val manager = AppWidgetManager.getInstance(context)
             val ids = manager.getAppWidgetIds(ComponentName(context, TodayNotesWidgetProvider::class.java))
             if (ids.isNotEmpty()) {
                 manager.notifyAppWidgetViewDataChanged(ids, R.id.widgetListView)
                 ids.forEach { updateWidget(context, manager, it) }
             }
-            TodayNotes1x1WidgetProvider.refresh(context)
-            TodayNotes2x2WidgetProvider.refresh(context)
-            TodayNotesSummaryWidgetProvider.refresh(context)
-            PickedNoteWidgetProvider.refresh(context)
         }
 
         private fun updateWidget(context: Context, appWidgetManager: AppWidgetManager, widgetId: Int) {

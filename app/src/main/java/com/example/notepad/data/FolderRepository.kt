@@ -14,7 +14,7 @@ class FolderRepository(private val folderDao: FolderDao, private val noteDao: No
 
     /** Notes filed under this folder fall back to "no folder" rather than being deleted. */
     suspend fun delete(folder: Folder) {
-        noteDao.clearFolder(folder.id)
+        noteDao.clearFolder(folder.id, System.currentTimeMillis())
         folderDao.delete(folder.id)
     }
 }

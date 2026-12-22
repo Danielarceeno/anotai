@@ -1,6 +1,13 @@
 package com.example.notepad.ui
 
+import android.content.Context
 import android.content.Intent
+import android.os.Bundle
+import android.text.Editable
+import android.text.TextWatcher
+import android.widget.EditText
+import android.view.Window
+import android.view.WindowManager
 import androidx.appcompat.app.AppCompatActivity
 import com.example.notepad.security.LockState
 import com.example.notepad.security.SecurityPrefs
@@ -32,6 +39,17 @@ import com.example.notepad.security.SecurityPrefs
  */
 abstract class LockGuardedActivity : AppCompatActivity() {
 
+    /** True while this screen shows a note that has its own password, which hides the screen from
+     *  screenshots and recent apps even with no app PIN set. */
+    protected open val showsPasswordProtectedNote: Boolean get() = false
+
+    override fun onResume() {
+        super.onResume()
+        updateSecureFlag()
+    }
+
+    protected fun updateSecureFlag() = window.applySecureFlag(this, showsPasswordProtectedNote)
+
     /** Redirects to [LockActivity] and finishes this Activity if the PIN lock is on and
      *  currently locked. Returns true in that case -- the caller must return immediately
      *  afterward without doing anything else (inflating a view, reading from the database,
@@ -44,4 +62,45 @@ abstract class LockGuardedActivity : AppCompatActivity() {
         }
         return false
     }
+
+    // Everything below feeds LockState's inactivity clock; markActive never unlocks anything.
+
+    override fun onUserInteraction() {
+        super.onUserInteraction()
+        LockState.markActive(this)
+    }
+
+    override fun onPause() {
+        super.onPause()
+        LockState.markActive(this)
+    }
+
+    /** Soft-keyboard text goes straight to the focused field without triggering
+     *  [onUserInteraction], so writing a long note without touching the screen would otherwise
+     *  count as inactivity. */
+    override fun onPostCreate(savedInstanceState: Bundle?) {
+        super.onPostCreate(savedInstanceState)
+        val typingWatcher = object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
+            override fun afterTextChanged(s: Editable?) = LockState.markActive(this@LockGuardedActivity)
+        }
+        (currentFocus as? EditText)?.addTextChangedListener(typingWatcher)
+        window.decorView.viewTreeObserver.addOnGlobalFocusChangeListener { old, new ->
+            (old as? EditText)?.removeTextChangedListener(typingWatcher)
+            (new as? EditText)?.let {
+                it.removeTextChangedListener(typingWatcher)
+                it.addTextChangedListener(typingWatcher)
+            }
+        }
+    }
+}
+
+/** Keeps this window out of screenshots, screen recordings and the recent-apps preview while the app
+ *  PIN lock is on (or [alwaysSecure]), and allows them again otherwise. An extension, rather than
+ *  part of [LockGuardedActivity], for [CalendarActivity] (not a subclass) and [DayNotesDialog]: a
+ *  dialog has its own window, which doesn't inherit the flag from the Activity's. */
+internal fun Window.applySecureFlag(context: Context, alwaysSecure: Boolean = false) {
+    val secure = alwaysSecure || SecurityPrefs.isPinEnabled(context)
+    setFlags(if (secure) WindowManager.LayoutParams.FLAG_SECURE else 0, WindowManager.LayoutParams.FLAG_SECURE)
 }

@@ -5,6 +5,7 @@ import android.content.pm.ApplicationInfo
 import android.os.StrictMode
 import com.example.notepad.data.AppDatabase
 import com.example.notepad.ui.ThemePrefs
+import com.example.notepad.widget.WidgetDayChange
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -40,6 +41,13 @@ class NotepadApplication : Application() {
         // off the main thread, means that by the time an Activity's onCreate runs moments later,
         // the singleton is either already built or at least already in progress elsewhere.
         CoroutineScope(Dispatchers.IO).launch { AppDatabase.getInstance(this@NotepadApplication) }
+
+        // A force-stop (or an aggressive battery manager) drops the widgets' midnight alarm and
+        // nothing brings it back until the process runs again, by which time they may be days old.
+        CoroutineScope(Dispatchers.IO).launch {
+            WidgetDayChange.arm(this@NotepadApplication)
+            WidgetDayChange.refresh(this@NotepadApplication)
+        }
     }
 
     /**

@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:padding="20dp">
+
+    <EditText
+        android:id="@+id/currentPinInput"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:hint="@string/current_pin_hint"
+        android:importantForAutofill="no"
+        android:inputType="numberPassword"
+        android:minHeight="48dp" />
+
+    <TextView
+        android:id="@+id/currentPinErrorView"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:text="@string/unlock_wrong_pin"
+        android:textColor="#E7473C"
+        android:visibility="gone" />
+
+</LinearLayout>
