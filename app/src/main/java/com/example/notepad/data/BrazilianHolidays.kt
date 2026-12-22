@@ -1,6 +1,19 @@
 package com.example.notepad.data
 
 import java.util.Calendar
+import java.util.GregorianCalendar
+
+/** [shortName] is for a calendar cell too narrow for [name]. */
+data class Holiday(val name: String, val shortName: String, val kind: Kind) {
+    enum class Kind {
+        /** A national holiday by law. */
+        NATIONAL,
+        /** "Ponto facultativo": commonly taken off, but no federal law makes it a holiday. */
+        OPTIONAL,
+        /** A date worth showing that isn't a day off in itself. */
+        OBSERVANCE
+    }
+}
 
 /**
  * Brazilian national holidays, computed rather than hand-maintained per year: fixed-date ones are
@@ -8,66 +21,71 @@ import java.util.Calendar
  * Easter Sunday via the standard Gregorian algorithm, since Easter's date shifts every year.
  * Purely optional -- gated behind [com.example.notepad.ui.CalendarPrefs.isHolidaysEnabled], off by
  * default, since not every user wants Brazil-specific dates on their calendar.
+ *
+ * Which ones are [Holiday.Kind.NATIONAL] follows the federal government's yearly list (for 2026,
+ * Portaria MGI 11.460/2025), itself based on Leis 662/1949, 6.802/1980, 10.607/2002 and
+ * 14.759/2023. That list has Carnaval and Corpus Christi as "ponto facultativo", and doesn't
+ * have Easter Sunday at all.
  */
 object BrazilianHolidays {
 
-    /** Null if [dayStart] (a start-of-day millis value, same convention as [Note.dueDate]) isn't
-     *  a recognized Brazilian national holiday. */
-    fun nameFor(dayStart: Long): String? {
-        val year = Calendar.getInstance().apply { timeInMillis = dayStart }.get(Calendar.YEAR)
-        return holidaysForYear(year)[dayStart]
+    /** The holiday on the day that starts at [dayStart] (same convention as [Note.dueDate]), or
+     *  null. Looked up by day of the year, not by millis: a day doesn't always start at 00:00
+     *  (daylight saving can skip midnight), and this way the time zone never matters. */
+    fun on(dayStart: Long): Holiday? {
+        val day = Calendar.getInstance().apply { timeInMillis = dayStart }
+        return holidaysForYear(day.get(Calendar.YEAR))[day.get(Calendar.DAY_OF_YEAR)]
     }
 
-    /** Memoized per year: the calendar grid's 42 cells would otherwise redo [easterSunday]'s
-     *  arithmetic (and rebuild this map) up to 42 times for the exact same year. */
     /** Held as one object behind a single volatile field, so a reader can never see one year's
-     *  number paired with another year's map. Keyed by time zone as well as year: the map's keys
-     *  are start-of-day millis *in the default zone*, so after the device changes zone a map
-     *  built under the old one no longer matches any day the calendar asks about. */
-    private class Cached(val year: Int, val zoneId: String, val holidays: Map<Long, String>)
+     *  number paired with another year's map. */
+    private class Cached(val year: Int, val holidays: Map<Int, Holiday>)
 
     @Volatile private var cached: Cached? = null
 
-    private fun holidaysForYear(year: Int): Map<Long, String> {
-        val zoneId = java.util.TimeZone.getDefault().id
-        cached?.takeIf { it.year == year && it.zoneId == zoneId }?.let { return it.holidays }
+    /** By day of the year. Memoized per year: the calendar grid's 42 cells would otherwise redo
+     *  [easterSunday]'s arithmetic (and rebuild this map) up to 42 times for the same year. */
+    private fun holidaysForYear(year: Int): Map<Int, Holiday> {
+        cached?.takeIf { it.year == year }?.let { return it.holidays }
         val easter = easterSunday(year)
-        // Easter-relative days go through DayMath.addDays, not `easter - 47 * 24h`: a DST
-        // transition between the two dates (routine outside Brazil -- Carnaval and Easter
-        // straddle the European/North American spring change) would leave the result an hour off
-        // midnight, so it would never match the start-of-day value the calendar looks up.
-        val holidays = mapOf(
-            dateMillis(year, Calendar.JANUARY, 1) to "Ano Novo",
-            DayMath.addDays(easter, -47) to "Carnaval",
-            DayMath.addDays(easter, -2) to "Sexta-feira Santa",
-            easter to "Páscoa",
-            dateMillis(year, Calendar.APRIL, 21) to "Tiradentes",
-            dateMillis(year, Calendar.MAY, 1) to "Dia do Trabalho",
-            DayMath.addDays(easter, 60) to "Corpus Christi",
-            dateMillis(year, Calendar.SEPTEMBER, 7) to "Independência do Brasil",
-            dateMillis(year, Calendar.OCTOBER, 12) to "Nossa Senhora Aparecida",
-            dateMillis(year, Calendar.NOVEMBER, 2) to "Finados",
-            dateMillis(year, Calendar.NOVEMBER, 15) to "Proclamação da República",
-            // National since Lei 14.759/2023 (previously a municipal/state holiday only).
-            dateMillis(year, Calendar.NOVEMBER, 20) to "Consciência Negra",
-            dateMillis(year, Calendar.DECEMBER, 25) to "Natal"
-        )
-        cached = Cached(year, zoneId, holidays)
+        val holidays = buildMap<Int, Holiday> {
+            fun add(dayOfYear: Int, name: String, shortName: String = name, kind: Holiday.Kind = Holiday.Kind.NATIONAL) {
+                put(dayOfYear, Holiday(name, shortName, kind))
+            }
+
+            // Easter and the days around it first: a fixed-date holiday on the same day
+            // (Tiradentes on Easter Sunday or Good Friday) is the one that stays.
+            add(easter - 47, "Carnaval", kind = Holiday.Kind.OPTIONAL)
+            add(easter - 2, "Sexta-feira Santa", "Sexta Santa")
+            add(easter, "Páscoa", kind = Holiday.Kind.OBSERVANCE)
+            add(easter + 60, "Corpus Christi", kind = Holiday.Kind.OPTIONAL)
+
+            add(dayOfYear(year, Calendar.JANUARY, 1), "Ano-Novo")
+            add(dayOfYear(year, Calendar.APRIL, 21), "Tiradentes")
+            add(dayOfYear(year, Calendar.MAY, 1), "Dia do Trabalho", "Trabalho")
+            add(dayOfYear(year, Calendar.SEPTEMBER, 7), "Independência do Brasil", "Independ.")
+            add(dayOfYear(year, Calendar.OCTOBER, 12), "Nossa Senhora Aparecida", "Aparecida")
+            add(dayOfYear(year, Calendar.NOVEMBER, 2), "Finados")
+            add(dayOfYear(year, Calendar.NOVEMBER, 15), "Proclamação da República", "República")
+            // Lei 14.759, of December 2023. Only a municipal/state holiday before that.
+            if (year >= 2024) {
+                add(dayOfYear(year, Calendar.NOVEMBER, 20), "Consciência Negra", "Consc. Negra")
+            }
+            add(dayOfYear(year, Calendar.DECEMBER, 25), "Natal")
+        }
+        cached = Cached(year, holidays)
         return holidays
     }
 
-    private fun dateMillis(year: Int, month: Int, day: Int): Long =
-        Calendar.getInstance().apply {
-            set(year, month, day, 0, 0, 0)
-            set(Calendar.MILLISECOND, 0)
-        }.timeInMillis
+    private fun dayOfYear(year: Int, month: Int, day: Int): Int =
+        GregorianCalendar(year, month, day).get(Calendar.DAY_OF_YEAR)
 
     /**
      * The Anonymous Gregorian algorithm (aka Meeus/Jones/Butcher) for the date of Easter Sunday,
-     * as start-of-day millis. [month]/[day] come out 1-based (3/4 = March/April); [dateMillis]
+     * as a day of the year. [month]/[day] come out 1-based (3/4 = March/April); [dayOfYear]
      * takes a 0-based [Calendar] month, hence the `month - 1` below.
      */
-    private fun easterSunday(year: Int): Long {
+    private fun easterSunday(year: Int): Int {
         val a = year % 19
         val b = year / 100
         val c = year % 100
@@ -82,6 +100,6 @@ object BrazilianHolidays {
         val m = (a + 11 * h + 22 * l) / 451
         val month = (h + l - 7 * m + 114) / 31
         val day = (h + l - 7 * m + 114) % 31 + 1
-        return dateMillis(year, month - 1, day)
+        return dayOfYear(year, month - 1, day)
     }
 }

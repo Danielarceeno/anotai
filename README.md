@@ -22,8 +22,8 @@ a home-screen widget, launcher shortcuts, and optional Google Drive backup.
 - **Calendar**: full-screen monthly grid, swipe or arrow-button navigation, a dot per note due
   that day, Saturday/Sunday day numbers *and* weekday-header letters tinted, tap a day to
   see/add/complete notes due then. Optionally shows Brazilian national holidays (fixed dates
-  plus Easter-derived ones like Carnaval, computed per year, not hardcoded) tinted on the grid
-  and named in the day dialog -- opt-in from Settings, off by default.
+  plus Easter-derived ones like Carnaval, computed per year, not hardcoded) tinted and
+  named on the grid and in the day dialog -- opt-in from Settings, off by default.
 - **Overdue cue**: a task still not marked done after its day has passed shows its title in red
   in the day dialog -- on by default, toggleable from Settings.
 - **Reminders**: due date + recurrence (none, daily, every weekday, weekly, bi-weekly, monthly,

@@ -51,8 +51,9 @@
     <!-- Light-blue outline around today's day number (see item_calendar_day.xml's todayIndicator). -->
     <color name="calendar_today_outline">#64B5F6</color>
     <!-- Day-number tint marking a Brazilian national holiday (see BrazilianHolidays), distinct
-         from the weekend red/blue tints above. -->
-    <color name="calendar_holiday_number">#43A047</color>
+         from the weekend red/blue tints above. Also the holiday's name inside the day, so it has
+         to be readable as small text. -->
+    <color name="calendar_holiday_number">#2E7D32</color>
 
     <!-- Day panel: title of a task still open after its day passed. Same red as
          calendar_saturday_number above, per user request, rather than its own separate shade. -->

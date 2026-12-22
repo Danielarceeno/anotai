@@ -36,14 +36,14 @@ class BrazilianHolidaysMultiYearTest {
             set(year, realEasterMonth, realEasterDay, 0, 0, 0); set(Calendar.MILLISECOND, 0)
         }
 
-        assertEquals("Páscoa $year", "Páscoa", BrazilianHolidays.nameFor(easter.timeInMillis))
-        assertEquals("Sexta-feira Santa $year", "Sexta-feira Santa", BrazilianHolidays.nameFor(offsetFromEaster(easter, -2)))
-        assertEquals("Carnaval $year", "Carnaval", BrazilianHolidays.nameFor(offsetFromEaster(easter, -47)))
-        assertEquals("Corpus Christi $year", "Corpus Christi", BrazilianHolidays.nameFor(offsetFromEaster(easter, 60)))
+        assertEquals("Páscoa $year", "Páscoa", BrazilianHolidays.on(easter.timeInMillis)?.name)
+        assertEquals("Sexta-feira Santa $year", "Sexta-feira Santa", BrazilianHolidays.on(offsetFromEaster(easter, -2))?.name)
+        assertEquals("Carnaval $year", "Carnaval", BrazilianHolidays.on(offsetFromEaster(easter, -47))?.name)
+        assertEquals("Corpus Christi $year", "Corpus Christi", BrazilianHolidays.on(offsetFromEaster(easter, 60))?.name)
 
         // Fixed-date holidays, same every year, cheap to re-check per year too.
-        assertEquals("Ano Novo", BrazilianHolidays.nameFor(dayMillis(year, Calendar.JANUARY, 1)))
-        assertEquals("Natal", BrazilianHolidays.nameFor(dayMillis(year, Calendar.DECEMBER, 25)))
+        assertEquals("Ano-Novo", BrazilianHolidays.on(dayMillis(year, Calendar.JANUARY, 1))?.name)
+        assertEquals("Natal", BrazilianHolidays.on(dayMillis(year, Calendar.DECEMBER, 25))?.name)
     }
 
     @Test
@@ -73,7 +73,7 @@ class BrazilianHolidaysMultiYearTest {
             Calendar.getInstance().apply { set(2028, Calendar.APRIL, 16, 0, 0, 0); set(Calendar.MILLISECOND, 0) }, -47
         )
         if (feb29 != carnaval2028) {
-            org.junit.Assert.assertNull(BrazilianHolidays.nameFor(feb29))
+            org.junit.Assert.assertNull(BrazilianHolidays.on(feb29)?.name)
         }
     }
 }
