@@ -35,6 +35,7 @@ class PickedNoteWidgetConfigActivity : LockGuardedActivity() {
         if (redirectToLockScreenIfLocked()) return
         binding = ActivityPickedNoteWidgetConfigBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        binding.root.fitSystemBars(binding.toolbar)
 
         setResult(Activity.RESULT_CANCELED)
 

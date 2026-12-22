@@ -7,18 +7,9 @@ import com.example.notepad.data.BackupRefs
 import com.example.notepad.data.Note
 import com.example.notepad.data.NoteZone
 import com.example.notepad.data.PortableRefs
-import com.google.android.gms.auth.api.signin.GoogleSignIn
-import com.google.android.gms.auth.api.signin.GoogleSignInAccount
-import com.google.android.gms.auth.api.signin.GoogleSignInClient
-import com.google.android.gms.auth.api.signin.GoogleSignInOptions
-import com.google.android.gms.common.api.Scope
-import com.google.api.client.googleapis.extensions.android.gms.auth.GoogleAccountCredential
 import com.google.api.client.http.ByteArrayContent
 import com.google.api.client.http.FileContent
-import com.google.api.client.http.javanet.NetHttpTransport
-import com.google.api.client.json.gson.GsonFactory
 import com.google.api.services.drive.Drive
-import com.google.api.services.drive.DriveScopes
 import androidx.work.BackoffPolicy
 import androidx.work.Constraints
 import androidx.work.ExistingPeriodicWorkPolicy
@@ -57,7 +48,6 @@ import java.util.concurrent.TimeUnit
 object DriveBackupHelper {
     private const val BACKUP_FILE_NAME = "anotai-backup.json"
     private const val PHOTO_PREFIX = "photo-"
-    private const val APP_NAME = "Anotaí"
     private const val PERIODIC_WORK_NAME = "drive_periodic_backup"
     private const val IMMEDIATE_WORK_NAME = "drive_immediate_backup"
     private const val PREFS_NAME = "drive_backup_prefs"
@@ -190,24 +180,9 @@ object DriveBackupHelper {
      *  them to actually apply a deletion this device only just learned about from another device. */
     data class MergeResult(val notes: List<Note>, val locallyDeletedIds: List<Long>)
 
-    fun signInClient(context: Context): GoogleSignInClient {
-        val options = GoogleSignInOptions.Builder(GoogleSignInOptions.DEFAULT_SIGN_IN)
-            .requestEmail()
-            .requestScopes(Scope(DriveScopes.DRIVE_APPDATA))
-            .build()
-        return GoogleSignIn.getClient(context, options)
-    }
-
-    /** The account last signed in with Drive-appdata consent already granted, or null. */
-    fun lastSignedInAccount(context: Context): GoogleSignInAccount? {
-        val account = GoogleSignIn.getLastSignedInAccount(context) ?: return null
-        val hasScope = GoogleSignIn.hasPermissions(account, Scope(DriveScopes.DRIVE_APPDATA))
-        return if (hasScope) account else null
-    }
-
-    fun signOut(context: Context, onComplete: () -> Unit) {
-        signInClient(context).signOut().addOnCompleteListener { onComplete() }
-    }
+    /** The account last signed in with, or null. Its access may have to be authorized again, see
+     *  [DriveAuth.needsAuthorization]. */
+    fun lastSignedInAccount(context: Context): DriveAccount? = DriveAuth.account(context)
 
     private fun prefs(context: Context) = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
@@ -231,7 +206,7 @@ object DriveBackupHelper {
 
     private class RealDriveRemoteStore(
         private val context: Context,
-        private val account: GoogleSignInAccount
+        private val account: DriveAccount
     ) : DriveRemoteStore {
         override suspend fun restore() = DriveBackupHelper.restore(context, account)
         override suspend fun backup(notes: List<Note>, tombstones: Map<String, Long>) =
@@ -274,7 +249,7 @@ object DriveBackupHelper {
     suspend fun syncNow(
         context: Context,
         repository: NoteRepository,
-        account: GoogleSignInAccount? = null,
+        account: DriveAccount? = null,
         remoteStore: DriveRemoteStore = RealDriveRemoteStore(context, requireNotNull(account) {
             "account is required unless remoteStore is overridden"
         })
@@ -376,7 +351,7 @@ object DriveBackupHelper {
         }
     }
 
-    suspend fun backup(context: Context, account: GoogleSignInAccount, notes: List<Note>, tombstones: Map<String, Long>) {
+    suspend fun backup(context: Context, account: DriveAccount, notes: List<Note>, tombstones: Map<String, Long>) {
         withContext(Dispatchers.IO) {
             val service = driveService(context, account)
             val folderNames = AppDatabase.getInstance(context).folderDao().getAll().associate { it.id to it.name }
@@ -444,7 +419,7 @@ object DriveBackupHelper {
 
     /** Null means no backup file exists yet in Drive; distinct from a parse failure, which
      *  throws so the caller can tell "nothing to restore" from "something went wrong". */
-    suspend fun restore(context: Context, account: GoogleSignInAccount): BackupHelper.BackupData? {
+    suspend fun restore(context: Context, account: DriveAccount): BackupHelper.BackupData? {
         return withContext(Dispatchers.IO) {
             val service = driveService(context, account)
             val fileId = findBackupFile(service) ?: return@withContext null
@@ -463,11 +438,5 @@ object DriveBackupHelper {
         return result.files?.firstOrNull()?.id
     }
 
-    private fun driveService(context: Context, account: GoogleSignInAccount): Drive {
-        val credential = GoogleAccountCredential.usingOAuth2(context, listOf(DriveScopes.DRIVE_APPDATA))
-        credential.selectedAccount = account.account
-        return Drive.Builder(NetHttpTransport(), GsonFactory.getDefaultInstance(), credential)
-            .setApplicationName(APP_NAME)
-            .build()
-    }
+    private fun driveService(context: Context, account: DriveAccount): Drive = DriveAuth.driveService(context, account)
 }

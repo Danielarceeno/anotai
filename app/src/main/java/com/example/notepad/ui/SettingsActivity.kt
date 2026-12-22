@@ -10,6 +10,7 @@ import androidx.activity.viewModels
 import androidx.annotation.VisibleForTesting
 import androidx.appcompat.app.AlertDialog
 import androidx.biometric.BiometricManager
+import androidx.core.content.pm.PackageInfoCompat
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.lifecycleScope
 import androidx.test.espresso.idling.CountingIdlingResource
@@ -19,6 +20,7 @@ import com.example.notepad.data.AppDatabase
 import com.example.notepad.data.BackupHelper
 import com.example.notepad.data.Note
 import com.example.notepad.data.NoteRepository
+import com.example.notepad.data.drive.DriveAuth
 import com.example.notepad.data.drive.DriveBackupHelper
 import com.example.notepad.databinding.ActivitySettingsBinding
 import com.example.notepad.databinding.DialogConfirmPinBinding
@@ -70,6 +72,7 @@ class SettingsActivity : LockGuardedActivity() {
         if (redirectToLockScreenIfLocked()) return
         binding = ActivitySettingsBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        binding.root.fitSystemBars(binding.toolbar)
 
         val db = AppDatabase.getInstance(this)
         repository = NoteRepository(db.noteDao(), applicationContext, db.noteTombstoneDao())
@@ -144,6 +147,11 @@ class SettingsActivity : LockGuardedActivity() {
         binding.biometricSwitch.setOnCheckedChangeListener { _, isChecked ->
             SecurityPrefs.setBiometricEnabled(this, isChecked)
         }
+
+        val packageInfo = packageManager.getPackageInfo(packageName, 0)
+        binding.versionView.text = getString(
+            R.string.settings_version, packageInfo.versionName, PackageInfoCompat.getLongVersionCode(packageInfo)
+        )
     }
 
     override fun onResume() {
@@ -383,10 +391,13 @@ class SettingsActivity : LockGuardedActivity() {
 
     private fun updateDriveRow() {
         val account = DriveBackupHelper.lastSignedInAccount(this)
-        binding.driveBackupSubtitle.text = if (account != null) {
-            getString(R.string.drive_signed_in_as, account.email)
-        } else {
-            getString(R.string.settings_drive_not_signed_in)
+        binding.driveBackupSubtitle.text = when {
+            account == null -> getString(R.string.settings_drive_not_signed_in)
+            DriveAuth.needsAuthorization(this) -> getString(R.string.drive_needs_authorization)
+            else -> getString(
+                R.string.drive_signed_in_as,
+                account.email ?: account.displayName ?: getString(R.string.drive_sync_google_label)
+            )
         }
     }
 

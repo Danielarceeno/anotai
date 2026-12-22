@@ -47,6 +47,7 @@
     <string name="sort_title">Title</string>
     <string name="sort_due_date">Due date</string>
     <string name="settings_biometric_title">Unlock with fingerprint</string>
+    <string name="settings_version">Version %1$s (%2$d)</string>
     <string name="snooze_action">Snooze 1h</string>
     <string name="notification_done">Done</string>
     <string name="notification_done_first">Done: %1$s</string>
@@ -189,6 +190,8 @@
     <string name="drive_sync_note_count_label">Notes synced</string>
     <string name="drive_sync_now">Sync</string>
     <string name="drive_sync_never">Never</string>
+    <string name="drive_needs_authorization">Google needs you to sign in again. Your notes won\'t sync until you do.</string>
+    <string name="drive_sign_in_again">Sign in again</string>
     <string name="settings_security_title">Security</string>
     <string name="settings_pin_lock_title">Lock app with PIN</string>
     <string name="settings_auto_lock_title">Auto-lock after</string>

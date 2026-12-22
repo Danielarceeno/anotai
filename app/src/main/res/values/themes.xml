@@ -20,6 +20,8 @@
         <!-- Follows the app's own theme setting, which can differ from the phone's. -->
         <item name="android:navigationBarColor">@color/navigation_bar</item>
         <item name="android:windowLightNavigationBar" tools:targetApi="27">@bool/light_navigation_bar</item>
+        <!-- The app's own bars already continue behind the system's: no extra scrim on top. -->
+        <item name="android:enforceNavigationBarContrast" tools:targetApi="29">false</item>
     </style>
 
     <style name="ThemeOverlay.Notepad.BottomSheetDialog" parent="ThemeOverlay.Material3.BottomSheetDialog">

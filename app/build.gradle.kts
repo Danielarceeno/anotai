@@ -17,14 +17,15 @@ val keystoreProperties = Properties().apply {
 
 android {
     namespace = "com.example.notepad"
-    compileSdk = 34
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "com.example.notepad"
         minSdk = 24
-        targetSdk = 34
-        versionCode = 1
-        versionName = "1.0"
+        targetSdk = 36
+        // Both go up for every build that gets installed on a phone -- see README, "Version numbers".
+        versionCode = 2
+        versionName = "1.1.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -103,7 +104,7 @@ dependencies {
     implementation("androidx.appcompat:appcompat:1.7.0")
     implementation("com.google.android.material:material:1.12.0")
     implementation("androidx.constraintlayout:constraintlayout:2.1.4")
-    implementation("androidx.recyclerview:recyclerview:1.3.2") // 1.4.0 requires compileSdk 35 (current AGP 8.5.2 caps at 34)
+    implementation("androidx.recyclerview:recyclerview:1.3.2")
     implementation("androidx.lifecycle:lifecycle-viewmodel-ktx:2.8.4") // 2.9+/2.11 need Kotlin 2.1 (project pins 1.9)
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.4")
     implementation("androidx.lifecycle:lifecycle-livedata-ktx:2.8.4")
@@ -136,10 +137,11 @@ dependencies {
     // NoteRepository.observeAllPaged / PagedNoteAdapter).
     implementation("androidx.paging:paging-runtime-ktx:3.3.2")
 
-    // Google sign-in + Drive backup. Needs an OAuth client (Android type: package name + debug/
+    // Google Drive authorization + backup. Not 22+ yet: it drops the old sign-in API that DriveAuth
+    // still reads once, to keep people who signed in with app version 1.0 signed in. Needs an OAuth client (Android type: package name + debug/
     // release SHA-1) created by hand in Google Cloud Console -- see SettingsActivity's Drive
     // backup row / the project's setup notes for what to configure there before this works.
-    implementation("com.google.android.gms:play-services-auth:21.2.0")
+    implementation("com.google.android.gms:play-services-auth:21.6.0")
     implementation("com.google.api-client:google-api-client-android:2.7.0") {
         exclude(group = "org.apache.httpcomponents")
     }

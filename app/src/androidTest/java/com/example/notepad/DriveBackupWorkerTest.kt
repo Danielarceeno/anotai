@@ -4,6 +4,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.work.ListenableWorker.Result
 import androidx.work.testing.TestListenableWorkerBuilder
+import com.example.notepad.data.drive.DriveAuthorizationRequiredException
 import com.example.notepad.data.drive.DriveBackupWorker
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -65,5 +66,16 @@ class DriveBackupWorkerTest {
         val result = runBlocking { worker.doWork() }
 
         assertTrue(result is Result.Retry)
+    }
+
+    @Test
+    fun authorizationNeeded_givesUpInsteadOfRetrying() {
+        DriveBackupWorker.syncHookForTesting = { throw DriveAuthorizationRequiredException() }
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val worker = TestListenableWorkerBuilder<DriveBackupWorker>(context).build()
+
+        val result = runBlocking { worker.doWork() }
+
+        assertTrue(result is Result.Failure)
     }
 }

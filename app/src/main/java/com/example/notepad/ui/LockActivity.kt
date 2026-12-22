@@ -22,6 +22,7 @@ class LockActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         binding = ActivityLockBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        binding.root.fitSystemBars()
 
         binding.unlockButton.setOnClickListener { tryUnlock() }
         binding.pinInput.setOnEditorActionListener { _, actionId, _ ->

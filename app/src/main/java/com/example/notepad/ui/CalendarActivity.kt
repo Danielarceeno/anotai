@@ -102,6 +102,7 @@ class CalendarActivity : AppCompatActivity() {
 
         binding = ActivityCalendarBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        binding.root.fitSystemBars(binding.toolbar, binding.bottomNav.root)
 
         setupDailyReminderNotification()
 

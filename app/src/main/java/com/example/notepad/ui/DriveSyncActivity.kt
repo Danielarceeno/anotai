@@ -1,22 +1,28 @@
 package com.example.notepad.ui
 
-import android.content.Intent
 import android.os.Bundle
 import android.text.format.DateUtils
 import android.view.View
 import android.widget.Toast
+import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.lifecycle.lifecycleScope
+import com.example.notepad.NotepadApplication
 import com.example.notepad.R
 import com.example.notepad.data.AppDatabase
 import com.example.notepad.data.NoteRepository
+import com.example.notepad.data.drive.DriveAccount
+import com.example.notepad.data.drive.DriveAuth
+import com.example.notepad.data.drive.DriveAuthorizationRequiredException
 import com.example.notepad.data.drive.DriveBackupHelper
 import com.example.notepad.databinding.ActivityDriveSyncBinding
-import com.google.android.gms.auth.api.signin.GoogleSignIn
-import com.google.android.gms.auth.api.signin.GoogleSignInAccount
+import com.google.android.gms.auth.api.identity.AuthorizationResult
 import com.google.android.gms.common.api.ApiException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
+import java.io.IOException
 
 /**
  * Dedicated Google Drive sync screen, replacing the old inline Settings rows -- account
@@ -30,15 +36,23 @@ class DriveSyncActivity : LockGuardedActivity() {
     private lateinit var repository: NoteRepository
     private var isSyncing = false
 
-    private val signInLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-        handleSignInResult(result.data)
-    }
+    private val authorizationLauncher =
+        registerForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
+            // Went to the lock screen instead of being set up, see onCreate.
+            if (!::binding.isInitialized) return@registerForActivityResult
+            try {
+                finishSignIn(DriveAuth.client(this).getAuthorizationResultFromIntent(result.data))
+            } catch (e: ApiException) {
+                showSignInFailed(e)
+            }
+        }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         if (redirectToLockScreenIfLocked()) return
         binding = ActivityDriveSyncBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        binding.root.fitSystemBars(binding.toolbar)
 
         val db = AppDatabase.getInstance(this)
         repository = NoteRepository(db.noteDao(), applicationContext, db.noteTombstoneDao())
@@ -53,11 +67,13 @@ class DriveSyncActivity : LockGuardedActivity() {
             }
         }
 
-        binding.signInButton.setOnClickListener {
-            signInLauncher.launch(DriveBackupHelper.signInClient(this).signInIntent)
-        }
+        binding.signInButton.setOnClickListener { signIn() }
         binding.syncNowButton.setOnClickListener {
-            DriveBackupHelper.lastSignedInAccount(this)?.let { backupToDrive(it) }
+            if (DriveAuth.needsAuthorization(this)) {
+                signIn()
+            } else {
+                DriveBackupHelper.lastSignedInAccount(this)?.let { backupToDrive(it) }
+            }
         }
 
         updateUi()
@@ -82,8 +98,13 @@ class DriveSyncActivity : LockGuardedActivity() {
         }
         if (account == null) return
 
-        binding.accountNameView.text = account.displayName ?: account.email
+        binding.accountNameView.text =
+            account.displayName ?: account.email ?: getString(R.string.drive_sync_google_label)
         binding.accountEmailView.text = account.email
+
+        val needsAuthorization = DriveAuth.needsAuthorization(this)
+        binding.needsAuthorizationView.visibility = if (needsAuthorization) View.VISIBLE else View.GONE
+        binding.syncNowButton.setText(if (needsAuthorization) R.string.drive_sign_in_again else R.string.drive_sync_now)
 
         val lastSyncMillis = DriveBackupHelper.getLastSyncMillis(this)
         binding.lastSyncValueView.text = if (lastSyncMillis == 0L) {
@@ -98,34 +119,84 @@ class DriveSyncActivity : LockGuardedActivity() {
         isSyncing = syncing
         binding.syncProgress.visibility = if (syncing) View.VISIBLE else View.GONE
         binding.syncNowButton.isEnabled = !syncing
+        binding.signInButton.isEnabled = !syncing
     }
 
-    private fun handleSignInResult(data: Intent?) {
-        val task = GoogleSignIn.getSignedInAccountFromIntent(data)
-        try {
-            val account: GoogleSignInAccount = task.getResult(ApiException::class.java)
-            updateUi()
-            DriveBackupHelper.schedulePeriodicBackup(applicationContext)
-            backupToDrive(account) // first sign-in doubles as the first backup
-        } catch (e: ApiException) {
-            // statusCode 10 (DEVELOPER_ERROR) means there's no OAuth client registered in Google
-            // Cloud Console for this app's package name + signing certificate -- not something
-            // fixable from inside the app; the status code is the fastest way to tell that case
-            // apart from an actual runtime failure (network, cancelled, etc).
-            android.util.Log.e("DriveSignIn", "Sign-in failed: statusCode=${e.statusCode} ${e.message}", e)
-            Toast.makeText(this, R.string.drive_sign_in_failed, Toast.LENGTH_SHORT).show()
+    /** Also what "sign in again" does: whatever took the access away, picking the account and
+     *  allowing it once more brings it back. */
+    private fun signIn() {
+        if (isSyncing) return
+        setSyncing(true)
+        DriveAuth.client(this).authorize(DriveAuth.signInRequest())
+            .addOnSuccessListener { result ->
+                if (isDestroyed) return@addOnSuccessListener
+                setSyncing(false)
+                val pendingIntent = result.pendingIntent
+                if (result.hasResolution() && pendingIntent != null) {
+                    authorizationLauncher.launch(IntentSenderRequest.Builder(pendingIntent.intentSender).build())
+                } else {
+                    finishSignIn(result)
+                }
+            }
+            .addOnFailureListener { e ->
+                if (isDestroyed) return@addOnFailureListener
+                setSyncing(false)
+                showSignInFailed(e)
+            }
+    }
+
+    private fun finishSignIn(result: AuthorizationResult) {
+        val token = DriveAuth.usableToken(result) ?: return showSignInFailed(null)
+        setSyncing(true)
+        // Not in lifecycleScope alone: coming back from Google's screen after the auto-lock time closes
+        // this one for the PIN, and the sign-in the user just finished would be lost with it.
+        val signIn = NotepadApplication.applicationScope.async(Dispatchers.IO) {
+            DriveAuth.fetchAccount(token).also {
+                DriveAuth.saveAccount(applicationContext, it)
+                DriveBackupHelper.schedulePeriodicBackup(applicationContext)
+            }
         }
+        lifecycleScope.launch {
+            val account = try {
+                signIn.await()
+            } catch (e: IOException) {
+                showSignInFailed(e)
+                return@launch
+            } finally {
+                setSyncing(false)
+            }
+            updateUi()
+            backupToDrive(account) // first sign-in doubles as the first backup
+        }
+    }
+
+    private fun showSignInFailed(cause: Exception?) {
+        // statusCode 10 (DEVELOPER_ERROR) means there's no OAuth client registered in Google
+        // Cloud Console for this app's package name + signing certificate -- not something
+        // fixable from inside the app; the status code is the fastest way to tell that case
+        // apart from an actual runtime failure (network, cancelled, etc).
+        val statusCode = (cause as? ApiException)?.statusCode
+        android.util.Log.e("DriveSignIn", "Sign-in failed: statusCode=$statusCode ${cause?.message}", cause)
+        Toast.makeText(this, R.string.drive_sign_in_failed, Toast.LENGTH_SHORT).show()
+    }
+
+    private fun showSyncFailed(cause: Exception, messageRes: Int) {
+        val needsAuthorization = cause is DriveAuthorizationRequiredException
+        if (needsAuthorization) updateUi()
+        val message = if (needsAuthorization) R.string.drive_needs_authorization else messageRes
+        Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
     }
 
     private fun signOut() {
         DriveBackupHelper.cancelPeriodicBackup(applicationContext)
-        DriveBackupHelper.signOut(this) { updateUi() }
+        DriveAuth.signOut(applicationContext)
+        updateUi()
     }
 
     /** Delegates to [DriveBackupHelper.syncNow], whose Mutex also keeps this from racing a
      *  concurrent background sync (periodic, or the one triggered right after creating a note)
      *  into duplicating notes -- see its doc. */
-    private fun backupToDrive(account: GoogleSignInAccount) {
+    private fun backupToDrive(account: DriveAccount) {
         if (isSyncing) return
         setSyncing(true)
         lifecycleScope.launch {
@@ -134,7 +205,7 @@ class DriveSyncActivity : LockGuardedActivity() {
                 updateUi()
                 Toast.makeText(this@DriveSyncActivity, R.string.drive_backup_success, Toast.LENGTH_SHORT).show()
             } catch (e: Exception) {
-                Toast.makeText(this@DriveSyncActivity, R.string.drive_backup_failed, Toast.LENGTH_SHORT).show()
+                showSyncFailed(e, R.string.drive_backup_failed)
             } finally {
                 setSyncing(false)
             }
@@ -162,7 +233,7 @@ class DriveSyncActivity : LockGuardedActivity() {
                 val message = resources.getQuantityString(R.plurals.import_success, added, added)
                 Toast.makeText(this@DriveSyncActivity, message, Toast.LENGTH_SHORT).show()
             } catch (e: Exception) {
-                Toast.makeText(this@DriveSyncActivity, R.string.drive_restore_failed, Toast.LENGTH_SHORT).show()
+                showSyncFailed(e, R.string.drive_restore_failed)
             } finally {
                 setSyncing(false)
             }

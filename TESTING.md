@@ -41,7 +41,7 @@ library).
 | `data/drive/DriveBackupHelperTest` | `mergeByUuid`: newer-wins conflicts, tombstone drops (both directions -- locally deleted and cross-device deleted), duplicate-within-one-backup dedup |
 | `data/BackupRefsTest` | A received note's folder is resolved by name and its photo to a path of this device's own; what an older backup doesn't mention never overwrites the local value; unsafe file names are refused |
 | `data/drive/RestoreWinsOverTombstoneTest` | A note restored from the trash outlives copies of its tombstone, including same-millisecond undo and clock skew |
-| `data/BrazilianHolidaysTest` | Fixed and Easter-derived (Carnaval, Sexta-feira Santa, Corpus Christi) holidays against the real public calendar for two different years; per-year memoization doesn't leak a stale date across years |
+| **`data/BrazilianHolidaysTest`** | Fixed and Easter-derived holidays against the real calendar; 2026 matches the federal list, including which days are only optional; Consciência Negra only since 2024; an Easter whose midnight is skipped by DST |
 | `ui/NotesSortPrefsTest` | Each sort mode's ordering, pinned-always-first |
 | `security/PasswordHasherTest` | PBKDF2 hashing (shared by the app PIN and per-note passwords) is deterministic for the same secret+salt, rejects a wrong secret, and hex round-trips |
 | `security/InactivityTimerTest` | Auto-lock counts from the last activity, not the unlock; activity never reopens an expired or never-unlocked session; the 0 and "never" settings |
@@ -55,8 +55,17 @@ library).
 | **`data/ChecklistItemEdgeCasesTest`** | Leading/trailing/consecutive blank lines, whitespace-only lines, a line with no recognized prefix (fallback to plain unchecked), mixed prefixed/unprefixed lines, full serialize-then-parse round trip |
 | **`data/ChecklistItemPendingTest`** | `ChecklistItem.withPending`: text left in the "add item" row is saved once, however many times the screen is saved; blank text adds nothing |
 | **`data/AppDatabaseMigrationPolicyTest`** | Every schema version from 7 up to the latest exported one has a migration to the next, and only 1-6 may be wiped -- a version bump without its migration fails here |
-| `ui/DayTitlesTest` | How many note titles fit in a calendar day, leaving room for "+N", down to none in a very short cell |
+| `ui/DayTitlesTest` | How many note titles fit in a calendar day, leaving room for "+N"; how many lines a holiday's name gets without costing a note its place, and when it is shortened |
 | `ui/NoteCardTest` | Which date a note card shows (next occurrence, days overdue) and the card tints |
+| `data/NoteZoneTest` | A note's days keep their dates across time zones; moving twice or back is safe |
+| `data/FolderRenamesTest` | Telling a renamed folder from moved notes, in both directions; name collisions |
+| `notification/NoteReminderTriggerTest` | When a note's alarm fires next: zone change, clock set back, DST day, open window without a loop, nothing in the past |
+| `notification/ReminderRulesTest` | What's due; "Done" completes only the day shown and ignores deleted/moved notes; double taps; a snooze lasts an hour and only an exact time arriving meanwhile ends it |
+| `ui/SharedNoteTest` | Shared text becomes title/body as plain text; empty input, size limits, control characters, emoji at the cut |
+| `security/EncryptedFileTest` | Password-protected export format: sizes around the chunk boundary, wrong password, cut/changed/swapped data, header limits, a fixed version 1 file made by a separate implementation |
+| `TwoDeviceSyncTest` | Two simulated devices: edits on both, delete vs edit, restore, clock ahead, changes during a sync, photos, folders, repeated sync. Uses the real merge functions but an in-memory copy of `syncNow`'s steps |
+| `DriveAuthTest` | Which Google answers count as access, which errors need the user, one retry with a new token after a 401 |
+| `ui/EdgePaddingTest` | Which views give way to system bars and keyboard, including landscape and older Android |
 
 ## Instrumented tests (`app/src/androidTest/`)
 
@@ -66,7 +75,7 @@ library).
 | `CalendarActivityTest` | Cold start of the launcher screen doesn't crash |
 | `CalendarDayDialogShowsNotesTest` | Day dialog shows a plain, a recurring, and a pinned note together |
 | `CalendarResumeRefreshesReminderTest` | Reminder notification refreshes on `onResume`, not only `onCreate` (regression: it used to not show up until the app was fully restarted) |
-| **`CalendarHolidaysTest`** *(new)* | Settings-gated Brazilian holidays: off by default shows a plain day title; on shows a fixed (Natal) and a moveable (Carnaval) holiday's name; an ordinary day never gets one |
+| `CalendarHolidaysTest` | Settings-gated holidays: off by default; names in the day panel, optional days labelled; flipping the setting updates the grid on return; the name in the grid isn't counted as a note, is read once and dims outside the month |
 | **`CalendarOpenSpecificDayTest`** *(new)* | `CalendarActivity.EXTRA_OPEN_DAY_MILLIS` (what the notification/widget now use) opens the right day's dialog *and* jumps the grid to the right month |
 | **`CalendarOverdueHighlightTest`** *(new)* | An overdue, not-done task's title is red in the day dialog; a completed or not-yet-due one isn't; the Settings toggle turns it off |
 | `CreateEditNoteFlowTest` | Create a text note and a checklist note from the notes list, both show up |
@@ -120,6 +129,15 @@ library).
 | `DayNotesPanelTest` | The day panel's arrows change the day in place, its summary follows the "done" toggle, and a 30-note day scrolls with the add buttons still on screen |
 | `CalendarDayTitlesTest` | Today's cell lists the notes' titles, pinned first, done ones marked, and never a password-protected note's text (nor in what TalkBack reads) |
 | `NotesListFilterTest` | The folder/kind chips narrow the list, survive rotation and drop the selection; "select all" reaches only what's shown; a locked note's card gives nothing away |
+| `ReminderRearmTest` | The receiver is registered for all four broadcasts; stored days move with the zone without counting as an edit; a backup from another zone keeps its dates |
+| `FolderRenameSyncTest` | A folder rename propagates in place and never beats a newer edit, in either direction |
+| `ReminderActionsTest` | The posted notification's real buttons: Done on the named note only, the next one offered, the open day panel follows, an open editor doesn't undo it; snooze survives opening the app |
+| `ShareTextTest` | Sharing to the exported activity: new plain note, other extras ignored, PIN first with the text kept, recreation, nothing to share |
+| `EncryptedExportTest` | Export/import with a password on a real database with folder and photo; a wrong password or damage changes nothing; plain files still work |
+| `SettingsBackupPasswordTest` | Export and import password dialogs: warnings, validation, retry after a wrong password |
+| `SettingsVersionTest` | Settings shows the installed version name and code |
+| `DriveAuthStateTest` | Account remembered until sign-out; sync screen signed in vs. "sign in again" |
+| `EdgeToEdgeTest` | API 30+: calendar, settings, editor and lock screen with simulated bars and keyboard; Back left to the system |
 | `NoteEditorDesignTest` | Done checklist items move under their heading while the saved order stays; only open items can be dragged; pinning from the editor is saved; a locked note offers none of its details |
 | `DesignQuickFixesTest` | The notes list shows its title |
 | **`DatabaseEncryptionAtRestTest`** *(new, Fase 6)* | The real on-disk SQLCipher database file can't be opened or queried by a plain, unencrypted SQLite reader; a note's plaintext title/body never show up as raw bytes in that file (checked after a forced WAL checkpoint); the DB passphrase itself never appears in plain text in its own (`EncryptedSharedPreferences`-backed) prefs file |

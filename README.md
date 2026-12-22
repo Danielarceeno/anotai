@@ -53,8 +53,9 @@ a home-screen widget, launcher shortcuts, and optional Google Drive backup.
 
 ### Requirements
 
-- Android Studio (Koala or newer) or the command-line tools + JDK 17
-- Android SDK: `platforms;android-34`, `build-tools;34.0.0`
+- Android Studio (Narwhal or newer) or the command-line tools + JDK 17
+- Android SDK: `platforms;android-36`, `build-tools;35.0.0` (the build downloads them if their
+  licence is already accepted)
 
 ### Build and run
 
@@ -68,6 +69,15 @@ cd anotai
 ```
 
 Or open the folder in Android Studio and run the `app` configuration.
+
+### Version numbers
+
+`versionCode` and `versionName` live in `app/build.gradle.kts` and show at the bottom of Settings.
+
+- **Every build installed on a phone gets a higher `versionCode` than the last one** (+1, never
+  reused). Android refuses to install a lower one over a higher one, and two different builds
+  with the same number can't be told apart.
+- `versionName` is for people: `1.1.0` → `1.1.1` for fixes only, `1.2.0` for new features.
 
 ### Release build
 
@@ -151,8 +161,10 @@ app/src/main/java/com/example/notepad/
 │   ├── BackupHelper.kt                           JSON (de)serialization shared by local
 │   │                                              export/import and Drive backup
 │   └── drive/
-│       ├── DriveBackupHelper.kt                  Google sign-in, Drive upload/download,
-│       │                                          per-note merge, periodic scheduling
+│       ├── DriveAuth.kt                          Google Drive authorization (AuthorizationClient),
+│       │                                          remembered account, access tokens
+│       ├── DriveBackupHelper.kt                  Drive upload/download, per-note merge,
+│       │                                          periodic scheduling
 │       └── DriveBackupWorker.kt                  WorkManager job for the periodic/immediate sync
 ├── notification/
 │   ├── ReminderScheduler.kt, ReminderNotifier.kt, ReminderPrefs.kt   the daily check

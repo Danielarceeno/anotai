@@ -26,6 +26,7 @@ class FoldersActivity : LockGuardedActivity() {
         if (redirectToLockScreenIfLocked()) return
         binding = ActivityFoldersBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        binding.root.fitSystemBars(binding.toolbar, binding.bottomNav.root)
 
         val db = AppDatabase.getInstance(this)
         repository = FolderRepository(db.folderDao(), db.noteDao())
