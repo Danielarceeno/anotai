@@ -4,6 +4,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import com.example.notepad.data.AppDatabase
+import com.example.notepad.data.DayMath
 import com.example.notepad.data.NoteRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -21,10 +22,15 @@ class NoteReminderReceiver : BroadcastReceiver() {
         val pendingResult = goAsync()
         CoroutineScope(Dispatchers.IO).launch {
             try {
-                ReminderNotifier.checkAndNotify(context)
                 val db = AppDatabase.getInstance(context)
                 val repository = NoteRepository(db.noteDao(), context, db.noteTombstoneDao())
-                repository.getById(noteId)?.let { NoteReminderScheduler.schedule(context, it) }
+                val note = repository.getById(noteId)
+                if (note != null && ReminderRules.endsSnooze(
+                        note, DayMath.startOfToday(), ReminderNotifier.minutesOfDay(), ReminderPrefs.getSnoozedUntil(context)
+                    )
+                ) ReminderPrefs.setSnoozedUntil(context, 0L)
+                ReminderNotifier.checkAndNotify(context)
+                note?.let { NoteReminderScheduler.schedule(context, it) }
             } finally {
                 pendingResult.finish()
             }

@@ -28,7 +28,8 @@ a home-screen widget, launcher shortcuts, and optional Google Drive backup.
   in the day dialog -- on by default, toggleable from Settings.
 - **Reminders**: due date + recurrence (none, daily, every weekday, weekly, bi-weekly, monthly,
   yearly, monthly on the same week-of-month + weekday e.g. "every 2nd Friday", or the first
-  business day of the month), with a daily 9am notification and snooze, plus an optional exact
+  business day of the month), with a daily 9am notification (snooze it, or mark a
+  note done right there), plus an optional exact
   time (or time range) per note with its own alarm. Tapping the notification
   (or a task in the home-screen widget) opens that day's task list, the same popup tapping the
   day on the calendar shows, rather than jumping straight into a single note's editor.
@@ -38,6 +39,7 @@ a home-screen widget, launcher shortcuts, and optional Google Drive backup.
   configurable), fixed 1x1 and 2x2 variants, a 2x2 "done today" progress tile, and a 1x1 tile
   pinned to one chosen note -- all kept in sync automatically.
 - **Launcher shortcuts**: long-press the app icon for "New text note" / "New checklist".
+- **Share to Anotaí**: text shared from any other app opens as a new note.
 - **Backup**: manual export/import to a local JSON file, or sign in with Google from the
   dedicated Sync screen and back up to a private, app-scoped folder in Google Drive -- an
   automatic background sync right after creating a note, plus a configurable periodic
@@ -123,6 +125,7 @@ app/src/main/java/com/example/notepad/
 │   ├── ReminderScheduler.kt, ReminderNotifier.kt, ReminderPrefs.kt   the daily check
 │   ├── NoteReminderScheduler.kt, NoteReminderReceiver.kt             per-note exact-time alarms
 │   ├── DailyReminderReceiver.kt, SnoozeReceiver.kt, BootReceiver.kt
+│   ├── ReminderRules.kt, MarkDoneReceiver.kt     what's due, and the notification's "Done"
 ├── security/
 │   ├── SecurityPrefs.kt                          PIN hash, biometric flag, auto-lock state
 │   └── PasswordHasher.kt                         salted PBKDF2, shared by PIN and note passwords
@@ -132,6 +135,7 @@ app/src/main/java/com/example/notepad/
 │   └── PickedNoteWidgetProvider.kt, *Prefs.kt                        one chosen note per tile
 └── ui/
     ├── CalendarActivity.kt, CalendarGridLayout.kt launcher screen: monthly grid, shortcuts
+    ├── ShareReceiverActivity.kt, SharedNote.kt    text shared from other apps
     ├── MainActivity.kt, PagedNoteAdapter.kt       notes list (paged)
     ├── NoteEditorActivity.kt, ChecklistAdapter.kt  create/edit a note
     ├── NoteFormatting.kt, NoteColors.kt, ShareImageHelper.kt

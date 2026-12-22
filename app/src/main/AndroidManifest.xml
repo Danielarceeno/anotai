@@ -138,6 +138,10 @@
             android:exported="false" />
 
         <receiver
+            android:name=".notification.MarkDoneReceiver"
+            android:exported="false" />
+
+        <receiver
             android:name=".notification.BootReceiver"
             android:exported="false">
             <intent-filter>

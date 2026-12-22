@@ -905,7 +905,7 @@ class NoteEditorActivity : LockGuardedActivity() {
                     // device's untouched copy look newer than a real edit made on another device,
                     // so the next Drive merge -- newer modifiedDate wins -- discarded that edit.
                     val unchanged = saved.copy(modifiedDate = existingRow.modifiedDate) == existingRow
-                    if (!unchanged) repo.update(saved)
+                    if (!unchanged) repo.updateKeepingCompletion(saved)
                     // Harmless no-op if this Activity instance is already destroyed; only
                     // matters if it's merely paused and comes back -- same as the insert branch
                     // below. Keeps `note` equal to what's actually in the database, so the next

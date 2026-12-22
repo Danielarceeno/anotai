@@ -26,6 +26,7 @@ object TestPrereqs {
         // SettingsTogglesTest turns this off, and it survives into the next run on the same install,
         // where every test that expects a reminder notification would then fail.
         ReminderPrefs.setEnabled(context, true)
+        ReminderPrefs.setSnoozedUntil(context, 0L)
         AppDatabase.getInstance(context).clearAllTables()
         // The reminder notification is real OS state, not reset by clearing this app's own DB/
         // prefs above -- any test that inserts a note due today and resumes CalendarActivity

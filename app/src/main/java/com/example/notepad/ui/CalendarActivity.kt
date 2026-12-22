@@ -153,6 +153,7 @@ class CalendarActivity : AppCompatActivity() {
         repository.observeAllReminders().observe(this, Observer { notes ->
             allReminders = notes
             buildDays()
+            dayPanel?.takeIf { it.isShowing && it.isOutOfDate(notesOn(selectedDayMillis)) }?.let { renderPanel(it) }
             pendingOpenDayMillis?.let { day ->
                 pendingOpenDayMillis = null
                 showDayDialog(day)
@@ -588,12 +589,15 @@ class CalendarActivity : AppCompatActivity() {
     private fun showDayDialog(dateMillis: Long) {
         LockState.markActive(this) // the dialog's prev/next arrows land here too
         selectedDayMillis = dateMillis
-        val notesForDay = notesOn(dateMillis)
-        val holidayName = if (CalendarPrefs.isHolidaysEnabled(this)) BrazilianHolidays.nameFor(dateMillis) else null
-
         val panel = dayPanel?.takeIf { it.isShowing } ?: DayNotesPanel(this, dayPanelActions).also { dayPanel = it }
-        panel.render(dateMillis, notesForDay, holidayName)
+        renderPanel(panel)
         if (!panel.isShowing) panel.show()
+    }
+
+    private fun renderPanel(panel: DayNotesPanel) {
+        val day = selectedDayMillis
+        val holidayName = if (CalendarPrefs.isHolidaysEnabled(this)) BrazilianHolidays.nameFor(day) else null
+        panel.render(day, notesOn(day), holidayName)
     }
 
     private var dayPanel: DayNotesPanel? = null
