@@ -48,6 +48,8 @@
     <string name="sort_due_date">Data de vencimento</string>
     <string name="settings_biometric_title">Desbloquear com digital</string>
     <string name="snooze_action">Adiar 1h</string>
+    <string name="share_nothing_to_save">Não há texto para salvar</string>
+    <string name="share_text_shortened">O texto era longo demais, só o começo foi mantido</string>
     <string name="add_photo">Adicionar foto</string>
     <string name="change_photo">Trocar foto</string>
     <string name="action_share">Compartilhar</string>

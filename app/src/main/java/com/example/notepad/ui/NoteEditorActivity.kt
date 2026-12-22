@@ -146,7 +146,9 @@ class NoteEditorActivity : LockGuardedActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        if (redirectToLockScreenIfLocked()) return
+        // Only the first time: once this screen has been left, the shared text is already a note.
+        val shared = if (savedInstanceState == null) SharedNote.from(intent) else null
+        if (redirectToLockScreenIfLocked(shared)) return
         binding = ActivityNoteEditorBinding.inflate(layoutInflater)
         setContentView(binding.root)
 
@@ -218,6 +220,10 @@ class NoteEditorActivity : LockGuardedActivity() {
             }
         } else {
             setUpAsNewNote()
+            if (shared != null) {
+                binding.titleInput.setText(shared.title)
+                binding.bodyInput.setText(shared.body)
+            }
         }
     }
 
