@@ -114,6 +114,54 @@ class DriveSyncNowIntegrationTest {
         assertTrue("the note must no longer be active after a newer cross-device tombstone", !stillActive)
     }
 
+    /** Hands over [remote], after the user did [duringDownload] while waiting for it. */
+    private fun syncWith(remote: BackupHelper.BackupData, duringDownload: suspend () -> Unit) {
+        val store = object : DriveBackupHelper.DriveRemoteStore {
+            override suspend fun restore(): BackupHelper.BackupData {
+                duringDownload()
+                return remote
+            }
+            override suspend fun backup(notes: List<Note>, tombstones: Map<String, Long>) = Unit
+        }
+        runBlocking { DriveBackupHelper.syncNow(context, repository, remoteStore = store) }
+    }
+
+    @Test
+    fun anEditMadeWhileTheSyncDownloads_isNotOverwritten() {
+        val id = runBlocking { repository.insert(Note(title = "Before", body = "", modifiedDate = 100L)) }
+        val fromOtherDevice = runBlocking { repository.getById(id)!! }.copy(id = 0, title = "Other device", modifiedDate = 200L)
+
+        syncWith(BackupHelper.BackupData(listOf(fromOtherDevice), emptyMap())) {
+            repository.edit(id) { it.copy(title = "Typed during the sync") }
+        }
+
+        assertEquals("Typed during the sync", runBlocking { repository.getById(id) }?.title)
+    }
+
+    @Test
+    fun anEditMadeWhileTheSyncDownloadsAnOlderDeletion_keepsTheNote() {
+        val id = runBlocking { repository.insert(Note(title = "Before", body = "", modifiedDate = 100L)) }
+        val uuid = runBlocking { repository.getById(id)!! }.uuid
+
+        syncWith(BackupHelper.BackupData(emptyList(), mapOf(uuid to 200L))) {
+            repository.edit(id) { it.copy(title = "Edited just now") }
+        }
+
+        assertEquals(Note.ACTIVE, runBlocking { repository.getById(id) }?.activeState)
+    }
+
+    @Test
+    fun aNoteDatedInTheFuture_staysDeletedAfterASync() {
+        val future = System.currentTimeMillis() + 3_600_000L
+        val id = runBlocking { repository.insert(Note(title = "Other device's clock is ahead", body = "", modifiedDate = future)) }
+        val uploaded = runBlocking { repository.getById(id)!! }
+        runBlocking { repository.delete(id) }
+
+        syncWith(BackupHelper.BackupData(listOf(uploaded), emptyMap())) {}
+
+        assertTrue(runBlocking { repository.getAllForExport() }.isEmpty())
+    }
+
     @Test
     fun aFailingRemoteRestore_propagatesInsteadOfSilentlyLosingLocalData() {
         runBlocking { repository.insert(Note(title = "Must survive a failed sync", body = "")) }

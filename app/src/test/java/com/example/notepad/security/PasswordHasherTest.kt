@@ -34,4 +34,24 @@ class PasswordHasherTest {
         val salt = PasswordHasher.randomSalt()
         assertEquals(salt.toList(), salt.toHex().fromHex().toList())
     }
+
+    /** Android 7 has no "PBKDF2WithHmacSHA256" and uses this one instead; a PIN, a note password
+     *  or an exported file has to work the same there. Expected values from RFC 7914, section 11. */
+    @Test
+    fun pbkdf2WithMac_matchesThePublishedVectors_andThePlatform() {
+        assertEquals(
+            "55ac046e56e3089fec1691c22544b605f94185216dde0465e68b9d57c20dacbc",
+            PasswordHasher.pbkdf2WithMac("passwd", "salt".toByteArray(), 1).toHex()
+        )
+        assertEquals(
+            "4ddcd8f60b98be21830cee5ef22701f9641a4418d04c0414aeff08876b34ab56",
+            PasswordHasher.pbkdf2WithMac("Password", "NaCl".toByteArray(), 80_000).toHex()
+        )
+        val salt = PasswordHasher.randomSalt()
+        for (secret in listOf("1234", "coração", "x".repeat(100))) {
+            assertEquals(PasswordHasher.pbkdf2(secret, salt, 1000).toHex(), PasswordHasher.pbkdf2WithMac(secret, salt, 1000).toHex())
+        }
+        // The platform is asked for nothing here: an empty guess must be wrong, not a crash.
+        assertEquals(64, PasswordHasher.pbkdf2WithMac("", salt, 1).toHex().length)
+    }
 }

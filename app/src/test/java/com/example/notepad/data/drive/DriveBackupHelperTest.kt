@@ -156,4 +156,15 @@ class DriveBackupHelperTest {
         assertEquals(1, result.notes.size)
         assertEquals("dup", result.notes.single().uuid)
     }
+
+    @Test
+    fun `of several copies of one note in the backup file, the newest counts, whatever their order`() {
+        val copies = listOf(note("dup", modifiedDate = 200, title = "newest"), note("dup", modifiedDate = 100, title = "old"))
+        for (remote in listOf(copies, copies.reversed())) {
+            assertEquals("newest", DriveBackupHelper.mergeByUuid(emptyList(), remote).notes.single().title)
+
+            val local = listOf(note("dup", id = 5, modifiedDate = 150, title = "local"))
+            assertEquals("newest", DriveBackupHelper.mergeByUuid(local, remote).notes.single().title)
+        }
+    }
 }

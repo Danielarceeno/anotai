@@ -6,6 +6,7 @@ import android.os.Build
 import androidx.test.core.app.ActivityScenario
 import androidx.test.espresso.Espresso.onView
 import androidx.test.espresso.action.ViewActions.click
+import androidx.test.espresso.action.ViewActions.replaceText
 import androidx.test.espresso.matcher.ViewMatchers.withContentDescription
 import androidx.test.espresso.matcher.ViewMatchers.withId
 import androidx.test.espresso.matcher.ViewMatchers.withText
@@ -19,6 +20,7 @@ import com.example.notepad.data.Note
 import com.example.notepad.data.NoteRepository
 import com.example.notepad.ui.CalendarActivity
 import com.example.notepad.ui.MainActivity
+import com.example.notepad.ui.NoteEditorActivity
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -109,6 +111,23 @@ class NoteEditPropagationTest {
             assertEquals("[x] Milk", ticked.body)
             assertTrue(ticked.modifiedDate > 100L)
         }
+    }
+
+    /** Used to be dated with this device's clock alone, so the older copy in Drive won the next
+     *  sync and the edit was lost. */
+    @Test
+    fun editingInTheEditor_aNoteFromADeviceWhoseClockIsAhead_staysNewer() {
+        val future = System.currentTimeMillis() + 3_600_000L
+        val id = insert(Note(title = "Ahead", body = "", modifiedDate = future))
+        val intent = Intent(context, NoteEditorActivity::class.java).putExtra(NoteEditorActivity.EXTRA_NOTE_ID, id)
+
+        ActivityScenario.launch<NoteEditorActivity>(intent).use {
+            onView(withText("Ahead")).perform(replaceText("Edited"))
+        }
+        val edited = pollUntil(id) { it.title == "Edited" }
+
+        assertEquals("Edited", edited.title)
+        assertTrue(edited.modifiedDate > future)
     }
 
     @Test

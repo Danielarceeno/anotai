@@ -23,6 +23,7 @@ import com.example.notepad.data.Folder
 import com.example.notepad.data.FolderRepository
 import com.example.notepad.data.DayMath
 import com.example.notepad.data.Note
+import com.example.notepad.data.NoteEdits
 import com.example.notepad.data.NoteRepository
 import com.example.notepad.databinding.ActivityNoteEditorBinding
 import androidx.test.espresso.idling.CountingIdlingResource
@@ -874,7 +875,7 @@ class NoteEditorActivity : LockGuardedActivity() {
                 // already exists for it by now.
                 val existingRow = existing ?: newNoteUuid?.let { repo.getByUuid(it) }
                 if (existingRow != null) {
-                    saved = existingRow.copy(
+                    val edited = existingRow.copy(
                         title = title,
                         body = body,
                         isFormatted = isFormatted,
@@ -890,23 +891,23 @@ class NoteEditorActivity : LockGuardedActivity() {
                         reminderEndTimeMinutes = reminderEndTimeMinutes,
                         folderId = folderId,
                         imagePath = imagePath,
-                        pinned = pinned,
-                        modifiedDate = System.currentTimeMillis()
+                        pinned = pinned
                     )
                     // This runs on every onPause, including after just opening a note to read it.
                     // Writing an identical row anyway bumped modifiedDate each time, which (a)
                     // reshuffled the "most recent" sort for a note nobody edited and (b) made this
                     // device's untouched copy look newer than a real edit made on another device,
                     // so the next Drive merge -- newer modifiedDate wins -- discarded that edit.
-                    val unchanged = saved.copy(modifiedDate = existingRow.modifiedDate) == existingRow
-                    if (!unchanged) repo.update(saved)
+                    val stamped = NoteEdits.stamped(existingRow, edited, System.currentTimeMillis())
+                    saved = stamped ?: existingRow
+                    if (stamped != null) repo.update(stamped)
                     // Harmless no-op if this Activity instance is already destroyed; only
                     // matters if it's merely paused and comes back -- same as the insert branch
                     // below. Keeps `note` equal to what's actually in the database, so the next
                     // saveIfNeeded() on this instance (if any) both goes through the normal
                     // existing-note path instead of a uuid lookup and compares against the right
                     // row for the "unchanged" check above.
-                    note = if (unchanged) existingRow else saved
+                    note = saved
                     pendingNewNoteUuid = null
                 } else {
                     val draft = Note(
