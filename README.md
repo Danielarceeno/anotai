@@ -66,6 +66,15 @@ cd anotai
 
 Or open the folder in Android Studio and run the `app` configuration.
 
+### Version numbers
+
+`versionCode` and `versionName` live in `app/build.gradle.kts` and show at the bottom of Settings.
+
+- **Every build installed on a phone gets a higher `versionCode` than the last one** (+1, never
+  reused). Android refuses to install a lower one over a higher one, and two different builds
+  with the same number can't be told apart.
+- `versionName` is for people: `1.1.0` → `1.1.1` for fixes only, `1.2.0` for new features.
+
 ### Release build
 
 `./gradlew assembleRelease` always produces a minified, shrunk release APK

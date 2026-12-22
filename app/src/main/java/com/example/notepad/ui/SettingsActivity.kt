@@ -8,6 +8,7 @@ import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.biometric.BiometricManager
+import androidx.core.content.pm.PackageInfoCompat
 import androidx.lifecycle.lifecycleScope
 import androidx.test.espresso.idling.CountingIdlingResource
 import com.example.notepad.R
@@ -115,6 +116,11 @@ class SettingsActivity : LockGuardedActivity() {
         binding.biometricSwitch.setOnCheckedChangeListener { _, isChecked ->
             SecurityPrefs.setBiometricEnabled(this, isChecked)
         }
+
+        val packageInfo = packageManager.getPackageInfo(packageName, 0)
+        binding.versionView.text = getString(
+            R.string.settings_version, packageInfo.versionName, PackageInfoCompat.getLongVersionCode(packageInfo)
+        )
     }
 
     override fun onResume() {

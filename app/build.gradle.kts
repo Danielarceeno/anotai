@@ -23,8 +23,9 @@ android {
         applicationId = "com.example.notepad"
         minSdk = 24
         targetSdk = 34
-        versionCode = 1
-        versionName = "1.0"
+        // Both go up for every build that gets installed on a phone -- see README, "Version numbers".
+        versionCode = 2
+        versionName = "1.1.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
