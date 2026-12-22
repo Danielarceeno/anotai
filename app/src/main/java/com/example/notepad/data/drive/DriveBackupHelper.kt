@@ -5,6 +5,7 @@ import com.example.notepad.data.AppDatabase
 import com.example.notepad.data.BackupHelper
 import com.example.notepad.data.BackupRefs
 import com.example.notepad.data.Note
+import com.example.notepad.data.NoteZone
 import com.example.notepad.data.PortableRefs
 import com.google.android.gms.auth.api.signin.GoogleSignIn
 import com.google.android.gms.auth.api.signin.GoogleSignInAccount
@@ -279,6 +280,7 @@ object DriveBackupHelper {
         })
     ): SyncResult =
         syncMutex.withLock {
+            NoteZone.update(context) // the backup says its days are in the current zone
             val local = repository.getAllForExport()
             val remoteData = remoteStore.restore()
             var addedCount = 0
@@ -290,7 +292,8 @@ object DriveBackupHelper {
                 // the same merge trashed, so it under-reported -- or went negative -- whenever a
                 // sync both brought notes in and applied another device's deletions.
                 addedCount = result.notes.count { it.id == 0L }
-                applyMergeResult(context, repository, local, result, remoteData.refs)
+                val refs = BackupHelper.matchRenamedFolders(context, local, remoteData)
+                applyMergeResult(context, repository, local, result, refs)
             } else {
                 local
             }

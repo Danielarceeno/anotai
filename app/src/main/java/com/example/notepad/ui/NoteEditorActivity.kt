@@ -25,6 +25,7 @@ import com.example.notepad.data.DayMath
 import com.example.notepad.data.Note
 import com.example.notepad.data.NoteEdits
 import com.example.notepad.data.NoteRepository
+import com.example.notepad.data.NoteZone
 import com.example.notepad.databinding.ActivityNoteEditorBinding
 import androidx.test.espresso.idling.CountingIdlingResource
 import com.example.notepad.notification.NoteReminderScheduler
@@ -37,6 +38,8 @@ import java.text.DateFormat
 import java.util.Date
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /**
@@ -53,7 +56,13 @@ class NoteEditorActivity : LockGuardedActivity() {
     private lateinit var checklistAdapter: ChecklistAdapter
     private val checklistItems = mutableListOf<ChecklistItem>()
 
-    private var note: Note? = null
+    // @Volatile: set by the background save and read by onSaveInstanceState on the main thread.
+    @Volatile private var note: Note? = null
+    /** True until an existing note's row has been read. The restored views already show its title by
+     *  then, so a save would take it for a new note and insert it again (or write its body empty). */
+    private var isLoading = false
+    /** The zone the days on this screen are midnights of, in case it changes while it's open. */
+    private val openedInZone = java.util.TimeZone.getDefault()
     private var isDeleting = false
     /** Guards saveIfNeeded() against firing twice close together (see its own comment) --
      *  true from the moment a save/delete coroutine is launched until it finishes. */
@@ -98,7 +107,7 @@ class NoteEditorActivity : LockGuardedActivity() {
      *  run has no way to know this not-yet-identified note already has a row in flight -- its
      *  [EXTRA_NOTE_ID]-less Intent looks exactly like "create a new note" again, and the next save
      *  duplicates it. Cleared once [loadNoteIntoUi] actually finds the row. */
-    private var pendingNewNoteUuid: String? = null
+    @Volatile private var pendingNewNoteUuid: String? = null
     private val colorSwatches = mutableListOf<ImageView>()
     private val colorRings = mutableListOf<View>()
 
@@ -202,18 +211,25 @@ class NoteEditorActivity : LockGuardedActivity() {
         // here instead, so it can be found and treated as existing rather than inserted again.
         val pendingUuid = savedInstanceState?.getString(KEY_PENDING_NEW_NOTE_UUID)
         if (noteId != -1L) {
-            lifecycleScope.launch { loadNoteIntoUi(repository.getById(noteId)) }
+            isLoading = true
+            lifecycleScope.launch { loadNoteIntoUi(saveMutex.withLock { repository.getById(noteId) }) }
         } else if (pendingUuid != null) {
+            // Right away, not once the lookup returns: this instance may be recreated before that.
+            pendingNewNoteUuid = pendingUuid
+            isLoading = true
             lifecycleScope.launch {
-                val found = repository.getByUuid(pendingUuid)
-                if (found != null) {
+                val found = saveMutex.withLock { repository.getByUuid(pendingUuid) }
+                if (found?.activeState == Note.ACTIVE) {
                     loadNoteIntoUi(found)
+                } else if (found != null) {
+                    // Emptied, and so trashed, before the recreation: whatever comes next is a new note.
+                    pendingNewNoteUuid = null
+                    setUpAsNewNote()
                 } else {
                     // The insert hasn't landed yet (a second config change arriving faster than
                     // the first save's background write) -- keep carrying the same uuid forward
                     // instead of falling back to a plain new note, so the next attempt (or the
                     // save this onCreate's own setup will trigger) still has a chance to match it.
-                    pendingNewNoteUuid = pendingUuid
                     setUpAsNewNote()
                 }
             }
@@ -227,6 +243,7 @@ class NoteEditorActivity : LockGuardedActivity() {
      *  real [Note] to show, just found a different way. */
     private fun loadNoteIntoUi(loaded: Note?) {
         note = loaded
+        isLoading = false
         pendingNewNoteUuid = null
         binding.titleInput.setText(loaded?.title.orEmpty())
         noteType = loaded?.type ?: Note.TYPE_TEXT
@@ -254,6 +271,7 @@ class NoteEditorActivity : LockGuardedActivity() {
     }
 
     private fun setUpAsNewNote() {
+        isLoading = false
         noteType = intent.getIntExtra(EXTRA_NOTE_TYPE, Note.TYPE_TEXT)
         selectedDueDate = intent.getLongExtra(EXTRA_DUE_DATE, 0L)
         selectedFolderId = intent.getLongExtra(EXTRA_FOLDER_ID, 0L)
@@ -267,10 +285,12 @@ class NoteEditorActivity : LockGuardedActivity() {
 
     /** Persists [pendingNewNoteUuid] (if this Activity has a not-yet-identified new note in
      *  flight) across a config change or process death, so [onCreate] can find that note's row
-     *  again instead of inserting a duplicate -- see that field's own doc. */
+     *  again instead of inserting a duplicate -- see that field's own doc. Also once it's saved,
+     *  which can happen before this runs: the Intent still says "new note". The uuid is read before
+     *  [note] because the save sets them in the opposite order, so one of the two is always there. */
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
-        pendingNewNoteUuid?.let { outState.putString(KEY_PENDING_NEW_NOTE_UUID, it) }
+        (pendingNewNoteUuid ?: note?.uuid)?.let { outState.putString(KEY_PENDING_NEW_NOTE_UUID, it) }
     }
 
     private fun setupChecklist() {
@@ -783,7 +803,7 @@ class NoteEditorActivity : LockGuardedActivity() {
         // close enough together (there used to be exactly this: an explicit call immediately
         // followed by finish() triggering onPause()'s call) would both still see `existing` as
         // null and both insert a brand new row for what the user meant as one note.
-        if (isDeleting || saveInFlight) return
+        if (isDeleting || saveInFlight || isLoading) return
         val title = binding.titleInput.text.toString()
         val isFormatted: Boolean
         val body: String
@@ -838,9 +858,10 @@ class NoteEditorActivity : LockGuardedActivity() {
         val passwordHash = selectedPasswordHash
         val passwordSalt = selectedPasswordSalt
         val type = noteType
-        val dueDate = selectedDueDate
+        val zone = java.util.TimeZone.getDefault()
+        val dueDate = DayMath.moveDay(selectedDueDate, openedInZone, zone)
         val repetition = selectedRepetition
-        val repeatUntil = selectedRepeatUntil
+        val repeatUntil = DayMath.moveDay(selectedRepeatUntil, openedInZone, zone)
         val reminderTimeMinutes = selectedReminderTimeMinutes
         val reminderEndTimeMinutes = selectedReminderEndTimeMinutes
         val folderId = selectedFolderId
@@ -859,7 +880,11 @@ class NoteEditorActivity : LockGuardedActivity() {
         } else null
 
         saveInFlight = true
-        NotepadApplication.applicationScope.launch {
+        // UNDISPATCHED so the lock is taken before onPause returns, hence before a recreated
+        // instance can ask for it: that one then reads the row this save has finished writing.
+        @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+        NotepadApplication.applicationScope.launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
+            saveMutex.lock()
             try {
                 // Testability seam (no-op/null outside tests): lets a test force a window where
                 // this Activity gets fully destroyed while this coroutine is still in flight, to
@@ -873,7 +898,7 @@ class NoteEditorActivity : LockGuardedActivity() {
                 // *previous* instance of this same not-yet-identified note (see newNoteUuid's own
                 // doc) and come back empty, so this is the actual, final word on whether a row
                 // already exists for it by now.
-                val existingRow = existing ?: newNoteUuid?.let { repo.getByUuid(it) }
+                val existingRow = existing?.let { NoteZone.moved(it, openedInZone, zone) } ?: newNoteUuid?.let { repo.getByUuid(it) }
                 if (existingRow != null) {
                     val edited = existingRow.copy(
                         title = title,
@@ -950,6 +975,7 @@ class NoteEditorActivity : LockGuardedActivity() {
                 // since the date/time/repetition the alarm depends on may have just changed.
                 NoteReminderScheduler.schedule(appContext, saved)
             } finally {
+                saveMutex.unlock()
                 saveInFlight = false
             }
         }
@@ -1012,6 +1038,11 @@ class NoteEditorActivity : LockGuardedActivity() {
     }
 
     companion object {
+        /** Held while a note is being saved, across instances: "is there a row for this uuid yet?"
+         *  followed by an insert must not run twice at once, and a recreated instance must not read
+         *  the row while the previous one is still writing it. */
+        private val saveMutex = Mutex()
+
         private const val KEY_PENDING_NEW_NOTE_UUID = "pending_new_note_uuid"
         const val EXTRA_NOTE_ID = "note_id"
         const val EXTRA_NOTE_TYPE = "note_type"

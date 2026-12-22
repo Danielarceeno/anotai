@@ -1,6 +1,7 @@
 package com.example.notepad.data
 
 import java.util.Calendar
+import java.util.TimeZone
 
 /**
  * Start-of-day arithmetic shared by everything that works in "start-of-day millis" (the
@@ -24,6 +25,30 @@ object DayMath {
         timeInMillis = dayStart
         add(Calendar.DAY_OF_MONTH, days)
     }.timeInMillis
+
+    /** [minutes] past midnight on the clock, on the day starting at [dayStart]. Not `dayStart +
+     *  minutes`, which is an hour off after a DST transition earlier that day. */
+    fun timeOfDay(dayStart: Long, minutes: Int): Long = Calendar.getInstance().apply {
+        timeInMillis = dayStart
+        set(Calendar.HOUR_OF_DAY, minutes / 60); set(Calendar.MINUTE, minutes % 60)
+    }.timeInMillis
+
+    /** The start in [to] of the calendar day that starts at [dayStart] in [from]. Anything that
+     *  isn't a start-of-day in [from] (0 = "none", or a value already moved) is returned as is,
+     *  so moving twice does no harm. */
+    fun moveDay(dayStart: Long, from: TimeZone, to: TimeZone): Long {
+        if (dayStart == 0L) return dayStart
+        val old = Calendar.getInstance(from).apply { timeInMillis = dayStart }
+        val isDayStart = (old.clone() as Calendar).run {
+            set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
+            timeInMillis == dayStart
+        }
+        if (!isDayStart) return dayStart
+        return Calendar.getInstance(to).apply {
+            clear()
+            set(old.get(Calendar.YEAR), old.get(Calendar.MONTH), old.get(Calendar.DAY_OF_MONTH))
+        }.timeInMillis
+    }
 
     /** The start of the calendar day after the one [now] falls in, always later than [now].
      *  Re-normalized with [startOfDay] after stepping: where DST skips 00:00, that day starts at

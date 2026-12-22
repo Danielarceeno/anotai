@@ -24,7 +24,7 @@ class NoteReminderReceiver : BroadcastReceiver() {
                 ReminderNotifier.checkAndNotify(context)
                 val db = AppDatabase.getInstance(context)
                 val repository = NoteRepository(db.noteDao(), context, db.noteTombstoneDao())
-                repository.getById(noteId)?.let { NoteReminderScheduler.schedule(context, it) }
+                repository.getById(noteId)?.let { NoteReminderScheduler.schedule(context, it, fireIfOpen = false) }
             } finally {
                 pendingResult.finish()
             }

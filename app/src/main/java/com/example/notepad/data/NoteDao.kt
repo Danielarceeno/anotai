@@ -81,6 +81,21 @@ interface NoteDao {
     @Query("SELECT * FROM notes WHERE activeState = ${Note.ACTIVE} AND dueDate != 0 ORDER BY dueDate ASC")
     suspend fun getAllReminders(): List<Note>
 
+    /** Every note with a date, trashed ones too (they can be restored), for [NoteRepository.moveDays]. */
+    @Query("SELECT * FROM notes WHERE dueDate != 0")
+    suspend fun getAllDated(): List<Note>
+
+    /** Only if the days are still the [oldDueDate]... ones the new values were worked out from: an
+     *  edit made meanwhile must not be undone. */
+    @Query(
+        "UPDATE notes SET dueDate = :dueDate, repeatUntil = :repeatUntil, completedDates = :completedDates " +
+            "WHERE id = :id AND dueDate = :oldDueDate AND repeatUntil = :oldRepeatUntil AND completedDates = :oldCompletedDates"
+    )
+    suspend fun replaceDays(
+        id: Long, dueDate: Long, repeatUntil: Long, completedDates: String,
+        oldDueDate: Long, oldRepeatUntil: Long, oldCompletedDates: String
+    )
+
     @Query("SELECT * FROM notes WHERE activeState = ${Note.ACTIVE} ORDER BY modifiedDate DESC")
     fun observeAll(): LiveData<List<Note>>
 

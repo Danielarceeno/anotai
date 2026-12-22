@@ -10,7 +10,9 @@ class FolderRepository(private val folderDao: FolderDao, private val noteDao: No
 
     suspend fun insert(name: String): Long = folderDao.insert(Folder(name = name))
 
-    suspend fun rename(folder: Folder, newName: String) = folderDao.update(folder.copy(name = newName))
+    suspend fun rename(folder: Folder, newName: String) {
+        if (newName != folder.name) folderDao.rename(folder, newName)
+    }
 
     /** Notes filed under this folder fall back to "no folder" rather than being deleted. */
     suspend fun delete(folder: Folder) {
