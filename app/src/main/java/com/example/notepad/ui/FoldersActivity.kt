@@ -30,7 +30,13 @@ class FoldersActivity : LockGuardedActivity() {
         val db = AppDatabase.getInstance(this)
         repository = FolderRepository(db.folderDao(), db.noteDao())
 
-        binding.toolbar.setNavigationOnClickListener { finish() }
+        if (intent.getBooleanExtra(EXTRA_AS_TAB, false)) {
+            binding.toolbar.navigationIcon = null
+            BottomNav.setUp(this, binding.bottomNav.root, R.id.nav_folders)
+        } else {
+            binding.bottomNav.root.visibility = View.GONE
+            binding.toolbar.setNavigationOnClickListener { finish() }
+        }
 
         adapter = FolderAdapter(
             onClick = { folder -> openFolder(folder) },
@@ -102,5 +108,10 @@ class FoldersActivity : LockGuardedActivity() {
     override fun onResume() {
         super.onResume()
         redirectToLockScreenIfLocked()
+    }
+
+    companion object {
+        /** Opened from [BottomNav]; otherwise (Settings, the editor) it's a plain screen with a back arrow. */
+        const val EXTRA_AS_TAB = "as_tab"
     }
 }

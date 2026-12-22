@@ -2,7 +2,6 @@ package com.example.notepad.widget
 
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
-import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -20,10 +19,13 @@ import com.example.notepad.ui.NoteEditorActivity
  * compact-tile fallback to switch to (see [TodayNotesSummaryWidgetProvider] for a visually
  * different 2x2 alternative).
  */
-class TodayNotes2x2WidgetProvider : AppWidgetProvider() {
+class TodayNotes2x2WidgetProvider : DateWidgetProvider() {
 
     override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
         appWidgetIds.forEach { updateWidget(context, appWidgetManager, it) }
+        // The adapter intent is the same as last time, so the launcher keeps its current rows
+        // unless told they're out of date: without this only the title moves to the new day.
+        appWidgetManager.notifyAppWidgetViewDataChanged(appWidgetIds, R.id.widgetListView)
     }
 
     companion object {

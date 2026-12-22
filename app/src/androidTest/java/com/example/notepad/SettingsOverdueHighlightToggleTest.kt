@@ -22,7 +22,7 @@ import org.junit.runner.RunWith
 /** The Settings "Highlight overdue tasks" switch: on by default (unlike the holidays/vertical-
  *  swipe toggles, this was the app's existing behavior before the setting existed -- see
  *  CalendarPrefs.isOverdueHighlightEnabled), and flipping it persists immediately -- the one
- *  thing DayNotesDialog actually reads to decide whether to color an overdue task's title red
+ *  thing DayNotesPanel actually reads to decide whether to color an overdue task's title red
  *  at all (see CalendarOverdueHighlightTest for that side). */
 @RunWith(AndroidJUnit4::class)
 class SettingsOverdueHighlightToggleTest {

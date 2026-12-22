@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The row's CheckBox carries the text itself, so the whole line is one touch target. -->
+<com.google.android.material.checkbox.MaterialCheckBox xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:layout_marginStart="44dp"
+    android:minHeight="44dp"
+    android:saveEnabled="false"
+    android:textAppearance="?attr/textAppearanceBodyMedium" />

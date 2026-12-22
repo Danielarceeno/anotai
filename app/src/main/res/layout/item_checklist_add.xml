@@ -1,51 +1,34 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The checklist's trailing "add item" row, rendered by ChecklistAdapter as the last row in
-     the same RecyclerView as the real items (see its doc), not a separate bar below the list, so
-     the whole checklist reads as one continuous list the way the reference screenshot does. -->
+<!-- The checklist's "add item" row, rendered by ChecklistAdapter right after the open items, in
+     the same RecyclerView, so the checklist reads as one continuous list. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:orientation="vertical">
+    android:gravity="center_vertical"
+    android:orientation="horizontal">
 
-    <LinearLayout
-        android:layout_width="match_parent"
+    <ImageView
+        android:layout_width="48dp"
+        android:layout_height="48dp"
+        android:contentDescription="@null"
+        android:padding="12dp"
+        android:src="@drawable/ic_add"
+        app:tint="@color/accent_text" />
+
+    <EditText
+        android:id="@+id/newItemText"
+        android:layout_width="0dp"
         android:layout_height="wrap_content"
-        android:gravity="center_vertical"
-        android:orientation="horizontal"
-        android:paddingVertical="8dp">
-
-        <ImageView
-            android:layout_width="28dp"
-            android:layout_height="28dp"
-            android:layout_marginStart="4dp"
-            android:alpha="0.6"
-            android:contentDescription="@null"
-            android:src="@drawable/ic_add_circle"
-            app:tint="?attr/colorOnSurfaceVariant" />
-
-        <EditText
-            android:id="@+id/newItemText"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:minHeight="48dp"
-            android:layout_weight="1"
-            android:layout_marginStart="8dp"
-            android:background="@android:color/transparent"
-            android:hint="@string/add_item_hint"
-            android:imeOptions="actionNext"
-            android:importantForAutofill="no"
-            android:inputType="textCapSentences"
-            android:textAppearance="?attr/textAppearanceBodyLarge" />
-
-    </LinearLayout>
-
-    <View
-        android:id="@+id/itemDivider"
-        android:layout_width="match_parent"
-        android:layout_height="1dp"
-        android:layout_marginStart="32dp"
-        android:alpha="0.5"
-        android:background="@color/checklist_item_divider" />
+        android:layout_weight="1"
+        android:background="@android:color/transparent"
+        android:hint="@string/add_item_hint"
+        android:imeOptions="actionNext"
+        android:importantForAutofill="no"
+        android:inputType="textCapSentences"
+        android:minHeight="48dp"
+        android:textAppearance="?attr/textAppearanceBodyLarge"
+        android:textColor="@color/on_surface"
+        android:textColorHint="@color/accent_text" />
 
 </LinearLayout>

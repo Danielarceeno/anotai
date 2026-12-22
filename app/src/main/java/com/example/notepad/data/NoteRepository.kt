@@ -29,18 +29,16 @@ class NoteRepository(
      * once. [sortMode] matches [com.example.notepad.ui.NotesSortPrefs]'s `SORT_*` constants
      * (duplicated here as plain ints rather than a compile-time dependency, since those live in
      * the `ui` package and this is `data`); pinned notes always sort first, same as
-     * [com.example.notepad.ui.NotesSortPrefs.apply] does for the non-paged lists. [folderId] of
-     * 0 means "every folder", matching the rest of the app's convention for "no folder".
+     * [com.example.notepad.ui.NotesSortPrefs.apply] does for the non-paged lists.
      */
-    fun observeAllPaged(folderId: Long, sortMode: Int): Flow<PagingData<Note>> {
+    fun observeAllPaged(filter: NoteFilter, sortMode: Int): Flow<PagingData<Note>> {
         val orderBy = when (sortMode) {
             1 -> "pinned DESC, colorIndex ASC" // SORT_COLOR
             2 -> "pinned DESC, title COLLATE NOCASE ASC" // SORT_TITLE
             3 -> "pinned DESC, CASE WHEN dueDate = 0 THEN 1 ELSE 0 END ASC, dueDate ASC" // SORT_DUE_DATE
             else -> "pinned DESC, modifiedDate DESC" // SORT_RECENT
         }
-        val folderClause = if (folderId != 0L) "AND folderId = $folderId" else ""
-        val sql = "SELECT * FROM notes WHERE activeState = ${Note.ACTIVE} $folderClause ORDER BY $orderBy"
+        val sql = "SELECT * FROM notes WHERE ${filter.whereClause()} ORDER BY $orderBy"
         return Pager(PagingConfig(pageSize = 30, enablePlaceholders = false)) {
             dao.observeAllPagedRaw(SimpleSQLiteQuery(sql))
         }.flow
@@ -59,6 +57,31 @@ class NoteRepository(
         TodayNotesWidgetProvider.notifyNotesChanged(appContext)
     }
 
+    /** Applies a user's edit to the row as it is now (not to a possibly stale copy held by the
+     *  screen), bumping [Note.modifiedDate] so it reaches other devices. [update] deliberately
+     *  doesn't bump: the Drive sync writes through it and must keep the dates it merged. */
+    suspend fun edit(id: Long, change: (Note) -> Note) {
+        val current = dao.getById(id) ?: return
+        NoteEdits.stamped(current, change(current), System.currentTimeMillis())?.let { update(it) }
+    }
+
+    /** Imports a manual backup without duplicating notes already here -- see
+     *  [BackupImport.plan]. Returns the notes actually added, updated or brought back. */
+    suspend fun importNotes(notes: List<Note>): List<Note> {
+        val existing = dao.getAllForExport() + dao.getTrashedForCleanup()
+        val saved = BackupImport.plan(notes, existing, getTombstones(), System.currentTimeMillis()).map { change ->
+            val note = change.note
+            val row = if (note.id == 0L) note.copy(id = dao.insert(note)) else note.also { dao.update(it) }
+            if (change.clearTombstone) tombstoneDao.delete(note.uuid)
+            row
+        }
+        if (saved.isNotEmpty()) {
+            RemindersCache.invalidate()
+            TodayNotesWidgetProvider.notifyNotesChanged(appContext)
+        }
+        return saved
+    }
+
     /** Also records a tombstone for this note's uuid -- see [NoteTombstone]'s doc -- so a
      *  Drive backup merge doesn't resurrect it: [getAllForExport] (the merge's "local" side)
      *  only returns active notes, so without a tombstone a just-trashed note's uuid looks
@@ -73,11 +96,13 @@ class NoteRepository(
 
     /** Clears the tombstone (if any) too: an explicit restore means the user wants this note
      *  back, so it should sync normally again instead of the next Drive merge treating it as
-     *  still-deleted. */
+     *  still-deleted. Clearing it here isn't enough once it has been uploaded, since Drive (and
+     *  every other device) hands it back -- see [restoredModifiedDate]. */
     suspend fun restore(id: Long) {
-        val uuid = dao.getById(id)?.uuid
-        dao.restore(id)
-        if (uuid != null) tombstoneDao.delete(uuid)
+        val note = dao.getById(id) ?: return
+        val deletedAt = getTombstones()[note.uuid]
+        dao.restore(id, restoredModifiedDate(note.modifiedDate, deletedAt, System.currentTimeMillis()))
+        tombstoneDao.delete(note.uuid)
         RemindersCache.invalidate()
         TodayNotesWidgetProvider.notifyNotesChanged(appContext)
     }
@@ -140,8 +165,8 @@ class NoteRepository(
 
     /** Every active note's id in the given scope ([folderId] of 0 meaning "every folder"), for
      *  "select all" -- independent of how much of a paged list has actually loaded on screen. */
-    suspend fun getAllIds(folderId: Long): List<Long> =
-        if (folderId != 0L) dao.getActiveIdsInFolder(folderId) else dao.getAllActiveIds()
+    suspend fun getAllIds(filter: NoteFilter): List<Long> =
+        dao.getIdsRaw(SimpleSQLiteQuery("SELECT id FROM notes WHERE ${filter.whereClause()}"))
 
     suspend fun getAllForExport(): List<Note> = dao.getAllForExport()
 
@@ -175,6 +200,12 @@ class NoteRepository(
     }
 
     companion object {
+        /** A restored note's new [Note.modifiedDate]: strictly after its deletion, which is what
+         *  makes it win over copies of the tombstone. Not simply [now], because [deletedAt] may
+         *  come from a device whose clock is ahead, or be this very millisecond (a quick undo). */
+        fun restoredModifiedDate(modifiedDate: Long, deletedAt: Long?, now: Long): Long =
+            maxOf(now, modifiedDate, (deletedAt ?: 0L) + 1)
+
         fun escapeLikePattern(raw: String): String =
             raw.replace("\\", "\\\\")
                 .replace("%", "\\%")

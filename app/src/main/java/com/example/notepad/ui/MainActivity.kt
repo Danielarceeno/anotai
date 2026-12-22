@@ -15,19 +15,23 @@ import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.snackbar.Snackbar
 import com.example.notepad.R
 import com.example.notepad.data.AppDatabase
+import com.example.notepad.data.Folder
 import com.example.notepad.data.FolderRepository
 import com.example.notepad.data.Note
+import com.example.notepad.data.NoteFilter
 import com.example.notepad.data.NoteRepository
 import com.example.notepad.databinding.ActivityMainBinding
+import com.google.android.material.chip.Chip
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 
 /**
- * Notes list, reached from [CalendarActivity] (the app's launcher) via its "Notes" menu item.
+ * Notes list, reached from [CalendarActivity] (the app's launcher) via [BottomNav].
  * Also doubles as a single folder's note list when launched with [EXTRA_FOLDER_ID] (from
  * [FoldersActivity]): new notes created from here are filed into that folder automatically.
  *
@@ -45,6 +49,7 @@ class MainActivity : LockGuardedActivity() {
     private val selectedIds = mutableSetOf<Long>()
     private var originalTitle: CharSequence = ""
     private val sortModeFlow = MutableStateFlow(0)
+    private val filterFlow = MutableStateFlow(NoteFilter())
 
     /** Swipe a card left or right to trash it immediately (with the same undo snackbar as the
      *  bulk-delete path), matching the reference app's swipe-to-delete gesture. Disabled while
@@ -62,7 +67,7 @@ class MainActivity : LockGuardedActivity() {
     private val swipeToDeleteHelper by lazy { ItemTouchHelper(object : ItemTouchHelper.SimpleCallback(
         0, ItemTouchHelper.LEFT or ItemTouchHelper.RIGHT
     ) {
-        private val deleteIcon = ContextCompat.getDrawable(this@MainActivity, android.R.drawable.ic_menu_delete)?.apply {
+        private val deleteIcon = ContextCompat.getDrawable(this@MainActivity, R.drawable.ic_delete)?.mutate()?.apply {
             setTint(Color.WHITE)
         }
         private val background = ColorDrawable(Color.parseColor("#D32F2F"))
@@ -118,6 +123,7 @@ class MainActivity : LockGuardedActivity() {
             com.example.notepad.notification.NoteReminderScheduler.cancel(this@MainActivity, note.id)
         }
         Snackbar.make(binding.root, R.string.note_deleted_message, Snackbar.LENGTH_LONG)
+            .setAnchorView(binding.addNoteButton)
             .setAction(R.string.action_undo) {
                 lifecycleScope.launch {
                     repository.restore(note.id)
@@ -142,6 +148,19 @@ class MainActivity : LockGuardedActivity() {
         folderId = intent.getLongExtra(EXTRA_FOLDER_ID, 0L)
         intent.getStringExtra(EXTRA_FOLDER_NAME)?.let { binding.toolbar.title = it }
         originalTitle = binding.toolbar.title ?: ""
+        if (folderId == 0L) {
+            BottomNav.setUp(this, binding.bottomNav.root, R.id.nav_notes)
+        } else {
+            // One folder's list is a step inside the Folders tab, not a tab of its own.
+            binding.bottomNav.root.visibility = android.view.View.GONE
+            binding.toolbar.setNavigationIcon(R.drawable.ic_arrow_back)
+            binding.toolbar.setNavigationContentDescription(R.string.navigate_back)
+            binding.toolbar.setNavigationOnClickListener { onBackPressedDispatcher.onBackPressed() }
+        }
+        filterFlow.value = NoteFilter(
+            folderId = savedInstanceState?.getLong(STATE_FILTER_FOLDER) ?: folderId,
+            kind = NoteFilter.Kind.entries[savedInstanceState?.getInt(STATE_FILTER_KIND) ?: 0]
+        )
 
         adapter = PagedNoteAdapter(
             onClick = { note -> if (selectedIds.isEmpty()) openEditor(note.id, note.type) else toggleSelection(note) },
@@ -156,6 +175,9 @@ class MainActivity : LockGuardedActivity() {
         // because the first page just hasn't loaded yet".
         adapter.addLoadStateListener { loadState ->
             val isEmpty = loadState.refresh is androidx.paging.LoadState.NotLoading && adapter.itemCount == 0
+            binding.emptyView.setText(
+                if (filterFlow.value == NoteFilter(folderId)) R.string.main_notes_empty else R.string.notes_filter_empty
+            )
             binding.emptyView.visibility = if (isEmpty) android.view.View.VISIBLE else android.view.View.GONE
         }
         // Paging3's own AsyncPagingDataDiffer dispatches its own granular notify calls as pages
@@ -165,14 +187,25 @@ class MainActivity : LockGuardedActivity() {
         // No animations on this list is an acceptable trade-off for not crashing.
         binding.recyclerView.itemAnimator = null
         swipeToDeleteHelper.attachToRecyclerView(binding.recyclerView)
+        binding.recyclerView.addItemDecoration(PinnedHeaderDecoration(this) { position ->
+            if (position in 0 until adapter.itemCount) adapter.peek(position)?.pinned else null
+        })
+        // Pinning one card moves the headers of its neighbors, which aren't rebound themselves.
+        adapter.addOnPagesUpdatedListener { binding.recyclerView.invalidateItemDecorations() }
 
         sortModeFlow.value = NotesSortPrefs.getSortMode(this)
         lifecycleScope.launch {
-            sortModeFlow.flatMapLatest { sortMode -> repository.observeAllPaged(folderId, sortMode) }
+            combine(filterFlow, sortModeFlow) { filter, sortMode -> filter to sortMode }
+                .flatMapLatest { (filter, sortMode) -> repository.observeAllPaged(filter, sortMode) }
                 .collectLatest { pagingData ->
                     adapter.submitData(pagingData)
                     adapter.setSelection(selectedIds.toSet())
                 }
+        }
+
+        folderRepository.observeAll().observe(this) { folders ->
+            if (folderId == 0L) adapter.folderNames = folders.associate { it.id to it.name }
+            showFilterChips(if (folderId == 0L) folders else emptyList())
         }
 
         binding.addNoteButton.setOnClickListener {
@@ -186,8 +219,6 @@ class MainActivity : LockGuardedActivity() {
         binding.toolbar.setOnMenuItemClickListener { item ->
             when (item.itemId) {
                 R.id.action_search -> { startActivity(Intent(this, SearchActivity::class.java)); true }
-                R.id.action_calendar -> { startActivity(Intent(this, CalendarActivity::class.java)); true }
-                R.id.action_folders -> { startActivity(Intent(this, FoldersActivity::class.java)); true }
                 R.id.action_trash -> { startActivity(Intent(this, TrashActivity::class.java)); true }
                 R.id.action_sort -> { showSortDialog(); true }
                 R.id.action_select_all -> { selectAll(); true }
@@ -219,8 +250,43 @@ class MainActivity : LockGuardedActivity() {
         UndoDeleteState.consumeRecent()?.let { noteId -> showUndoSnackbar(noteId) }
     }
 
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putLong(STATE_FILTER_FOLDER, filterFlow.value.folderId)
+        outState.putInt(STATE_FILTER_KIND, filterFlow.value.kind.ordinal)
+    }
+
+    /** One chip per filter, one active at a time. [folders] is empty inside a folder's own list. */
+    private fun showFilterChips(folders: List<Folder>) {
+        val filters = listOf(getString(R.string.notes_filter_all) to NoteFilter(folderId)) +
+            folders.map { it.name to NoteFilter(it.id) } +
+            listOf(
+                getString(R.string.notes_filter_checklists) to NoteFilter(folderId, NoteFilter.Kind.CHECKLISTS),
+                getString(R.string.notes_filter_dated) to NoteFilter(folderId, NoteFilter.Kind.DATED)
+            )
+        // The folder being shown may have just been deleted.
+        if (filters.none { it.second == filterFlow.value }) applyFilter(NoteFilter(folderId))
+        binding.filterGroup.removeAllViews()
+        for ((label, filter) in filters) {
+            val chip = layoutInflater.inflate(R.layout.item_filter_chip, binding.filterGroup, false) as Chip
+            chip.id = android.view.View.generateViewId()
+            chip.text = label
+            chip.isChecked = filter == filterFlow.value
+            chip.setOnClickListener { applyFilter(filter) }
+            binding.filterGroup.addView(chip)
+        }
+    }
+
+    private fun applyFilter(filter: NoteFilter) {
+        if (filter == filterFlow.value) return
+        // A selected note the new filter hides could otherwise be deleted without being seen.
+        clearSelection()
+        filterFlow.value = filter
+    }
+
     private fun showUndoSnackbar(noteId: Long) {
         Snackbar.make(binding.root, R.string.note_deleted_message, Snackbar.LENGTH_LONG)
+            .setAnchorView(binding.addNoteButton)
             .setAction(R.string.action_undo) {
                 lifecycleScope.launch {
                     repository.restore(noteId)
@@ -250,7 +316,7 @@ class MainActivity : LockGuardedActivity() {
         }
 
         val menu = binding.toolbar.menu
-        for (id in intArrayOf(R.id.action_calendar, R.id.action_search, R.id.action_folders, R.id.action_trash, R.id.action_sort)) {
+        for (id in intArrayOf(R.id.action_search, R.id.action_trash, R.id.action_sort)) {
             menu.findItem(id)?.isVisible = !inSelection
         }
         menu.findItem(R.id.action_select_all)?.isVisible = inSelection
@@ -258,12 +324,12 @@ class MainActivity : LockGuardedActivity() {
         menu.findItem(R.id.action_bulk_move)?.isVisible = inSelection
     }
 
-    /** Grabs every note's id in the current scope (not just whatever a [PagedNoteAdapter] has
+    /** Grabs every note's id under the current filter (not just whatever a [PagedNoteAdapter] has
      *  loaded so far), so "select all" then bulk delete/move works regardless of list length. */
     private fun selectAll() {
         lifecycleScope.launch {
             selectedIds.clear()
-            selectedIds.addAll(repository.getAllIds(folderId))
+            selectedIds.addAll(repository.getAllIds(filterFlow.value))
             updateSelectionUi()
         }
     }
@@ -290,6 +356,7 @@ class MainActivity : LockGuardedActivity() {
                 // undo snackbar -- bulk delete silently vanishing the selection was the one
                 // inconsistent path, even though the notes were already recoverable via Trash.
                 Snackbar.make(binding.root, resources.getQuantityString(R.plurals.bulk_delete_undo_message, ids.size, ids.size), Snackbar.LENGTH_LONG)
+                    .setAnchorView(binding.addNoteButton)
                     .setAction(R.string.action_undo) {
                         lifecycleScope.launch {
                             ids.forEach { id ->
@@ -315,13 +382,8 @@ class MainActivity : LockGuardedActivity() {
                 .setItems(labels.toTypedArray()) { _, which ->
                     val targetFolderId = if (which == 0) 0L else folders[which - 1].id
                     val ids = selectedIds.toList()
-                    val loaded = adapter.snapshot().items
                     lifecycleScope.launch {
-                        ids.forEach { id ->
-                            (loaded.firstOrNull { it.id == id } ?: repository.getById(id))?.let { note ->
-                                repository.update(note.copy(folderId = targetFolderId))
-                            }
-                        }
+                        ids.forEach { id -> repository.edit(id) { it.copy(folderId = targetFolderId) } }
                     }
                     clearSelection()
                 }
@@ -348,19 +410,22 @@ class MainActivity : LockGuardedActivity() {
     }
 
     private fun togglePin(note: Note) {
-        lifecycleScope.launch { repository.update(note.copy(pinned = !note.pinned)) }
+        lifecycleScope.launch { repository.edit(note.id) { it.copy(pinned = !note.pinned) } }
     }
 
     private fun openEditor(noteId: Long?, type: Int) {
         val intent = Intent(this, NoteEditorActivity::class.java)
         if (noteId != null) intent.putExtra(NoteEditorActivity.EXTRA_NOTE_ID, noteId)
         intent.putExtra(NoteEditorActivity.EXTRA_NOTE_TYPE, type)
-        if (noteId == null && folderId != 0L) intent.putExtra(NoteEditorActivity.EXTRA_FOLDER_ID, folderId)
+        val targetFolderId = filterFlow.value.folderId
+        if (noteId == null && targetFolderId != 0L) intent.putExtra(NoteEditorActivity.EXTRA_FOLDER_ID, targetFolderId)
         startActivity(intent)
     }
 
     companion object {
         const val EXTRA_FOLDER_ID = "folder_id"
         const val EXTRA_FOLDER_NAME = "folder_name"
+        private const val STATE_FILTER_FOLDER = "filter_folder"
+        private const val STATE_FILTER_KIND = "filter_kind"
     }
 }

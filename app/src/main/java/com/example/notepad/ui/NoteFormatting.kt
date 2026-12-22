@@ -1,5 +1,6 @@
 package com.example.notepad.ui
 
+import android.content.Context
 import android.graphics.Typeface
 import android.text.Html
 import android.text.Spannable
@@ -7,6 +8,8 @@ import android.text.SpannableStringBuilder
 import android.text.style.StyleSpan
 import android.text.style.UnderlineSpan
 import android.widget.EditText
+import com.example.notepad.R
+import com.example.notepad.data.Note
 
 /**
  * Bold/italic/underline for a [Note][com.example.notepad.data.Note]'s body, backed by
@@ -45,6 +48,16 @@ object NoteFormatting {
      *  spans: the notes list preview, search, share, and the shared-image export. */
     fun plainText(body: String, isFormatted: Boolean): String =
         if (isFormatted) Html.fromHtml(body, Html.FROM_HTML_MODE_COMPACT).toString() else body
+
+    /** What to call [note] where only one line fits: its title or, without one, the start of its
+     *  text -- never the text of a password-protected note. */
+    fun displayTitle(context: Context, note: Note): String = note.title.ifBlank {
+        when {
+            note.passwordHash.isNotEmpty() -> context.getString(R.string.note_locked_preview)
+            note.type == Note.TYPE_CHECKLIST -> context.getString(R.string.note_type_checklist)
+            else -> plainText(note.body, note.isFormatted).trim().take(40)
+        }
+    }
 
     fun toggleBold(editText: EditText) = toggleStyle(editText, Typeface.BOLD)
 

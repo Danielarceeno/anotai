@@ -2,7 +2,6 @@ package com.example.notepad.widget
 
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
-import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -29,11 +28,11 @@ import kotlinx.coroutines.launch
  *
  * Unlike the other widgets here, this one needs an actual DB read (today's due/done counts) to
  * render anything, so [onUpdate] -- a [android.content.BroadcastReceiver] callback, same as any
- * [AppWidgetProvider] method -- holds a [goAsync] lease while that read happens off the main
+ * [android.appwidget.AppWidgetProvider] method -- holds a [goAsync] lease while that read happens off the main
  * thread, the same pattern [com.example.notepad.notification.BootReceiver] already uses, instead
  * of risking the process being torn down mid-read.
  */
-class TodayNotesSummaryWidgetProvider : AppWidgetProvider() {
+class TodayNotesSummaryWidgetProvider : DateWidgetProvider() {
 
     override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
         val pendingResult = goAsync()
@@ -102,13 +101,17 @@ class TodayNotesSummaryWidgetProvider : AppWidgetProvider() {
          *  is needed -- [NotepadApplication.applicationScope] already outlives whatever caller
          *  (a repository write) triggered this. */
         fun refresh(context: Context) {
+            NotepadApplication.applicationScope.launch { refreshNow(context) }
+        }
+
+        /** [refresh] for a caller that has to know when it's done, such as a receiver holding a
+         *  [goAsync] lease. */
+        suspend fun refreshNow(context: Context) {
             val manager = AppWidgetManager.getInstance(context)
             val ids = manager.getAppWidgetIds(ComponentName(context, TodayNotesSummaryWidgetProvider::class.java))
             if (ids.isEmpty()) return
-            NotepadApplication.applicationScope.launch {
-                val views = buildViews(context)
-                ids.forEach { manager.updateAppWidget(it, views) }
-            }
+            val views = buildViews(context)
+            ids.forEach { manager.updateAppWidget(it, views) }
         }
     }
 }

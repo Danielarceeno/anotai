@@ -6,6 +6,35 @@ past sessions isn't lost. Newest entries at the top.
 
 ---
 
+## Session 19 — Bug fixes and visual redesign (2026-12-22)
+
+**Bug fixes** (own commit): backups that carry folders and photos between devices, imports without
+duplicates, restored notes that stay restored after a sync, no more silent wipe on a missing
+migration, auto-lock by inactivity, PIN asked before changing it, `FLAG_SECURE`, and widgets that
+move to the new day at midnight. See the commit message and `TESTING.md`.
+
+**Redesign** (own commit), from mockups the user approved:
+- Bottom bar (Calendar / Notes / Folders, `BottomNav`) instead of toolbar shortcuts.
+- Calendar cells show note titles (`DayTitlesView`) instead of dots; the month is the title.
+- The day dialog is now a bottom sheet (`DayNotesPanel`, replaces `DayNotesDialog`).
+- Notes list: soft tinted cards with date/folder/progress, filter chips, pinned section.
+- Editor: large title, tools at the bottom, done checklist items grouped under a heading (display
+  only, the saved order doesn't change). Its background **no longer stays black**: it follows the
+  theme with a light tint of the note's color.
+
+Two lessons from running the suite on a Xiaomi phone: MIUI freezes a process with nothing on
+screen, so tests that show no screen hang unless an activity is kept visible; and
+`SettingsTogglesTest` left the daily reminder off for the next run, which `TestPrereqs` now resets.
+
+**Open items**: per-note alarms aren't recalculated after a time-zone or clock change; a folder
+rename reaches other devices only once one of its notes is edited. The instrumented suite fails on
+the CI emulator for a reason not found yet.
+
+**CI**: PRs now run only unit tests + lint; the emulator suite is manual and no longer hangs for 6
+hours after a failure (see `TESTING.md`, "CI structure").
+
+---
+
 ## Session 18 — Remove LeakCanary (2026-11-02)
 
 Installing the debug build to a physical device showed an extra "Leaks" launcher icon alongside

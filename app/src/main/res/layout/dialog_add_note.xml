@@ -26,7 +26,7 @@
             android:layout_width="24dp"
             android:layout_height="24dp"
             android:contentDescription="@null"
-            android:src="@android:drawable/ic_menu_edit"
+            android:src="@drawable/ic_notes"
             app:tint="?attr/colorOnSurface" />
 
         <TextView
@@ -49,7 +49,7 @@
             android:layout_width="24dp"
             android:layout_height="24dp"
             android:contentDescription="@null"
-            android:src="@android:drawable/checkbox_on_background"
+            android:src="@drawable/ic_checklist"
             app:tint="?attr/colorOnSurface" />
 
         <TextView

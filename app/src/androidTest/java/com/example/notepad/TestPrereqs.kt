@@ -4,6 +4,7 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.test.platform.app.InstrumentationRegistry
 import com.example.notepad.data.AppDatabase
 import com.example.notepad.notification.ReminderNotifier
+import com.example.notepad.notification.ReminderPrefs
 import com.example.notepad.security.LockState
 import com.example.notepad.security.SecurityPrefs
 import org.junit.rules.TestRule
@@ -22,6 +23,9 @@ object TestPrereqs {
         // screen instead of whatever they were actually testing.
         SecurityPrefs.setAutoLockMinutes(context, SecurityPrefs.DEFAULT_AUTO_LOCK_MINUTES)
         LockState.markUnlocked()
+        // SettingsTogglesTest turns this off, and it survives into the next run on the same install,
+        // where every test that expects a reminder notification would then fail.
+        ReminderPrefs.setEnabled(context, true)
         AppDatabase.getInstance(context).clearAllTables()
         // The reminder notification is real OS state, not reset by clearing this app's own DB/
         // prefs above -- any test that inserts a note due today and resumes CalendarActivity

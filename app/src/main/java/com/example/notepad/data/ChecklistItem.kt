@@ -14,6 +14,12 @@ data class ChecklistItem(val text: String, val checked: Boolean) {
         fun serialize(items: List<ChecklistItem>): String =
             items.joinToString("\n") { (if (it.checked) CHECKED_PREFIX else UNCHECKED_PREFIX) + it.text }
 
+        /** What a checklist screen should save: [items], plus whatever is typed in the "add item"
+         *  row but not submitted yet. Returns a new list instead of adding to [items], so saving
+         *  the same screen twice can't add the pending text twice. */
+        fun withPending(items: List<ChecklistItem>, pendingText: String): List<ChecklistItem> =
+            if (pendingText.isBlank()) items else items + ChecklistItem(pendingText, checked = false)
+
         fun parse(body: String): List<ChecklistItem> =
             body.lines()
                 .filter { it.isNotBlank() }

@@ -13,6 +13,9 @@ structurally cannot.
       screen from the widget picker -- not just verify the provider is registered.
 - [ ] Resize the resizable widget across its compact/list breakpoint; confirm the layout actually
       swaps, not just that `onAppWidgetOptionsChanged` fires.
+- [ ] With a note due today and another due tomorrow, leave the app closed past midnight (or set
+      the clock to 23:58 by hand and wait): each date widget's day, list and counts move to the
+      new day without a tap, both with the screen on and after waking the device later.
 - [ ] Remove and re-add a widget; confirm it doesn't come back stuck on stale data.
 - [ ] Picked-note widget: place one pointing at a password-protected note, tap it, confirm it
       asks for that note's password before showing content (not the app PIN).
@@ -27,7 +30,10 @@ structurally cannot.
       unit-tested via fakes; this is the one check that it holds with a real round-trip through
       Drive's actual API, not a stand-in).
 - [ ] Delete a note on device A, sync both -- confirm device B trashes it rather than treating it
-      as still-active.
+      as still-active. Then restore it on device A, sync both -- it must come back on both.
+- [ ] On device A put a note with a photo in a folder, sync both -- device B shows the photo and a
+      folder of the same name. (Photo upload/download/cleanup against Drive's real API has no
+      automated coverage at all.)
 - [ ] Revoke Drive access for the app (from the Google Account settings, not inside the app) and
       confirm the next sync attempt fails gracefully with a visible error, not a crash or a
       silent no-op that looks like success.

@@ -14,7 +14,7 @@ import org.junit.Test
 /**
  * Per the Fase 3 mission: Room migration tests, from the oldest version this app's migration
  * chain actually preserves data from (7 -- anything older falls back to
- * [androidx.room.RoomDatabase.Builder.fallbackToDestructiveMigration], i.e. is wiped, not
+ * [androidx.room.RoomDatabase.Builder.fallbackToDestructiveMigrationFrom], i.e. is wiped, not
  * migrated) up through the current version. `AppDatabase`'s `exportSchema` was `false` before
  * this session (see `TESTING.md`), so there are no historical schema snapshots for versions 7-14
  * to validate *against* -- only version 15's (generated now) exists. Each test here therefore

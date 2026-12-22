@@ -24,4 +24,9 @@ object DayMath {
         timeInMillis = dayStart
         add(Calendar.DAY_OF_MONTH, days)
     }.timeInMillis
+
+    /** The start of the calendar day after the one [now] falls in, always later than [now].
+     *  Re-normalized with [startOfDay] after stepping: where DST skips 00:00, that day starts at
+     *  01:00, and [addDays] from there would carry the 01:00 over into the following day. */
+    fun nextMidnight(now: Long): Long = startOfDay(addDays(startOfDay(now), 1))
 }

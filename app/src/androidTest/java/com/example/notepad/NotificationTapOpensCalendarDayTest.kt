@@ -87,7 +87,7 @@ class NotificationTapOpensCalendarDayTest {
         device.findObject(By.textContains(uniqueTitle)).click()
 
         // CalendarActivity's day dialog shows the note's title as one of its rows (see
-        // DayNotesDialog) -- same text, now inside the app's own (freshly opened) window instead
+        // DayNotesPanel) -- same text, now inside the app's own (freshly opened) window instead
         // of the notification shade's.
         assertTrue(
             "tapping the notification should have opened today's day dialog with this note in it",
