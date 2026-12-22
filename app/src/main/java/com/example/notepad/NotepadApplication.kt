@@ -4,6 +4,8 @@ import android.app.Application
 import android.content.pm.ApplicationInfo
 import android.os.StrictMode
 import com.example.notepad.data.AppDatabase
+import com.example.notepad.data.NoteZone
+import com.example.notepad.notification.NoteReminderScheduler
 import com.example.notepad.ui.ThemePrefs
 import com.example.notepad.widget.WidgetDayChange
 import kotlinx.coroutines.CoroutineScope
@@ -45,6 +47,8 @@ class NotepadApplication : Application() {
         // A force-stop (or an aggressive battery manager) drops the widgets' midnight alarm and
         // nothing brings it back until the process runs again, by which time they may be days old.
         CoroutineScope(Dispatchers.IO).launch {
+            // Normally BootReceiver's job, but a stopped app isn't told that the time zone changed.
+            if (NoteZone.update(this@NotepadApplication)) NoteReminderScheduler.rescheduleAll(this@NotepadApplication)
             WidgetDayChange.arm(this@NotepadApplication)
             WidgetDayChange.refresh(this@NotepadApplication)
         }

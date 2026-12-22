@@ -7,6 +7,7 @@ import android.util.Base64OutputStream
 import android.util.JsonReader
 import android.util.JsonToken
 import java.io.File
+import java.util.TimeZone
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
@@ -49,6 +50,8 @@ object BackupHelper {
                     put("reminderEndTimeMinutes", note.reminderEndTimeMinutes)
                     put("completed", note.completed)
                     put("completedDates", note.completedDates)
+                    // Which zone's midnights the days above are (see [NoteZone]).
+                    put("timeZone", TimeZone.getDefault().id)
                     put("pinned", note.pinned)
                     put("imagePath", note.imagePath)
                     put("modifiedDate", note.modifiedDate)
@@ -109,7 +112,10 @@ object BackupHelper {
                 passwordHash = obj.optString("passwordHash", ""),
                 passwordSalt = obj.optString("passwordSalt", ""),
                 customColorArgb = if (obj.isNull("customColorArgb")) null else obj.optInt("customColorArgb")
-            )
+            ).let { note ->
+                val zone = obj.optString("timeZone", "") // older backups don't say
+                if (zone.isEmpty()) note else NoteZone.moved(note, TimeZone.getTimeZone(zone), TimeZone.getDefault())
+            }
 
     /** [refs] is keyed by [Note.uuid]. */
     data class BackupData(

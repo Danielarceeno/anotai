@@ -8,6 +8,7 @@ import androidx.paging.PagingData
 import androidx.sqlite.db.SimpleSQLiteQuery
 import com.example.notepad.widget.TodayNotesWidgetProvider
 import java.io.File
+import java.util.TimeZone
 import kotlinx.coroutines.flow.Flow
 
 /**
@@ -173,6 +174,26 @@ class NoteRepository(
     suspend fun getById(id: Long): Note? = dao.getById(id)
 
     suspend fun getByUuid(uuid: String): Note? = dao.getByUuid(uuid)
+
+    /** Moves every note's days from one time zone to another -- see [NoteZone]. Not an edit, so
+     *  [Note.modifiedDate] stays: bumping it would beat real edits made on other devices. */
+    suspend fun moveDays(from: TimeZone, to: TimeZone): Boolean {
+        var changed = false
+        for (note in dao.getAllDated()) {
+            val moved = NoteZone.moved(note, from, to)
+            if (moved == note) continue
+            dao.replaceDays(
+                note.id, moved.dueDate, moved.repeatUntil, moved.completedDates,
+                note.dueDate, note.repeatUntil, note.completedDates
+            )
+            changed = true
+        }
+        if (changed) {
+            RemindersCache.invalidate()
+            TodayNotesWidgetProvider.notifyNotesChanged(appContext)
+        }
+        return changed
+    }
 
     fun observeAllReminders(): LiveData<List<Note>> = dao.observeAllReminders()
 
