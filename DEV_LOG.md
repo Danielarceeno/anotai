@@ -27,7 +27,11 @@ screen, so tests that show no screen hang unless an activity is kept visible; an
 `SettingsTogglesTest` left the daily reminder off for the next run, which `TestPrereqs` now resets.
 
 **Open items**: per-note alarms aren't recalculated after a time-zone or clock change; a folder
-rename reaches other devices only once one of its notes is edited.
+rename reaches other devices only once one of its notes is edited. The instrumented suite fails on
+the CI emulator for a reason not found yet.
+
+**CI**: PRs now run only unit tests + lint; the emulator suite is manual and no longer hangs for 6
+hours after a failure (see `TESTING.md`, "CI structure").
 
 ---
 

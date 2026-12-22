@@ -1,7 +1,7 @@
 # Testing
 
 What's covered, how to run it, what's deliberately not covered yet, and the current state of
-the CI `instrumented-tests` job. Read `DEV_LOG.md` for the history behind *why* specific tests
+CI (see "CI structure"). Read `DEV_LOG.md` for the history behind *why* specific tests
 exist (most are regression guards for a real bug or user report, not coverage for its own sake).
 
 ## Running the suite
@@ -221,37 +221,20 @@ Both are pre-existing environmental/timing flakes, not introduced by any change 
 left as documented known flakes rather than chased further with more `waitForIdleSync`/polling
 tweaks that previous attempts already showed only partially help.
 
-### CI structure (Fase 9)
+### CI structure
 
-`.github/workflows/ci.yml`, on top of the pre-existing `test-and-lint`/`instrumented-tests` jobs:
+- `ci.yml` -- every PR and push to `main`: unit tests + lint only, about 2 minutes.
+- `emulator-tests.yml` -- **manual only** (Actions -> Emulator tests -> Run workflow, API 30, 33 or
+  34): the instrumented suite plus the coverage report. Nothing runs it automatically, so run it, or
+  `connectedDebugAndroidTest` on a test device, before a release or after touching the database,
+  sync, lock or widgets.
+- `dependency-check.yml` -- weekly OWASP scan (about 30 seconds), never on PRs.
 
-- `concurrency` group cancels a still-running workflow run for the same branch/PR when a newer
-  commit supersedes it.
-- AVD cached across runs (`actions/cache`, not just Gradle/SDK caching `setup-gradle` already
-  does) -- a cold AVD boot every single run was the slowest part of that job.
-- Logcat dumped and uploaded on instrumented-test failure (`adb logcat -d`), not just the test
-  report.
-- `jacocoTestReport`'s combined coverage report uploaded as its own artifact, always.
-- **New, schedule-triggered jobs** (never run on every push/PR, only nightly/weekly/manual
-  `workflow_dispatch`): `api-matrix` (API 33 + 34 on top of the PR-blocking job's API 30),
-  `dependency-check` (OWASP Dependency-Check, weekly).
-- Action versions already pinned to major-version tags (`@v4`/`@v2`) before this phase; left as
-  is rather than pinning to exact commit SHAs, which is a much stricter convention most projects
-  of this size don't adopt.
-
-**Not verified end-to-end**: unlike everything else in this mission, this workflow file could not
-actually be run anywhere in this environment (no GitHub Actions runner available locally) --
-checked for valid YAML syntax only (via a quick Node/js-yaml parse). The `dependency-check/
-Dependency-Check_Action@main` step in particular is the one piece guessed from memory without
-being able to verify its exact current invocation/output format, the same category of risk the
-LeakCanary mistake above fell into -- flagged here explicitly rather than presented as verified
-working. Recommend a manual `workflow_dispatch` run (or a throwaway branch push) to confirm before
-relying on any of this, especially that one job.
-
-**Branch protection requiring these checks** is a GitHub repository setting
-(Settings -> Branches -> branch protection rules), not something a workflow YAML file can
-configure -- set it up at `github.com/Danielarceeno/anotai/settings/branches` if wanted,
-requiring `test-and-lint` and `instrumented-tests` to pass before merging to `main`.
+Until 2026-12-22 the instrumented suite ran on every PR, and nightly on API 33/34. It failed after
+about 9 minutes, then the job hung until GitHub's 6-hour limit: "Dump logcat on failure" ran after
+the emulator had been shut down, and `adb logcat` waits for a device forever. Logcat is now saved
+while the emulator is still up, with a job timeout as backstop. **Why the tests themselves fail
+there is still open** -- the hang kept the test report from ever being uploaded.
 
 ### Fase 7 tooling evaluation: Macrobenchmark / Baseline Profile
 
@@ -497,7 +480,7 @@ these surprises you.
   `./gradlew --stop`, kill `qemu-system`/`emulator`, `adb kill-server`/`start-server`, relaunch
   fresh, re-disable animations, then rerun.
 
-## CI: why `instrumented-tests` was failing (resolved)
+## CI: why `instrumented-tests` was failing (November 2026, resolved)
 
 Couldn't inspect the actual GitHub Actions run at first: the repo was private and the `gh` CLI
 wasn't installed, so `https://api.github.com/repos/Danielarceeno/anotai/actions/runs` returned a
